@@ -21,7 +21,15 @@ export interface Pet {
   moments?: Moment[];
   lastTick: number;
   pats: Record<string, number>;      // user -> when they last gave a free pat
+  /** user -> when they last cuddled it (cuddles are free, once an hour, since 2.4.0). */
+  cuddles?: Record<string, number>;
 }
+/** A home item that runs on stock (need points it can still give), in a style. */
+export interface Stocked { stock: number; style: string }
+/** The pets' home (since 2.4.0): things that look after them, shared by every pet. */
+export interface Home { feeder?: Stocked; fountain?: Stocked; toys?: Stocked; bed?: { style: string } }
+export type Item = "feeder" | "fountain" | "toys" | "bed";
+type Need = "hunger" | "thirst" | "love";
 export interface Entry { at: number; kind: string; text: string }
 export interface Care { feed: number; water: number; cuddle: number; pat: number; day: string; streak: number; last: string[] }
 /** A moment in a pet's life. [user] is set when it's about one of you (the app shows the name). */
@@ -61,9 +69,19 @@ export interface Cosmos {
   conjDay: string;          // the last day you both shared a mood (bonus given)
   streak: number;           // days in a row you both shared
   milestones: string[];
+  /** Retired in 2.4.0 (turned into coins); kept so old documents still parse. */
   stores: Record<string, Store>;
   pets: Pet[];
   log: Entry[];
+  /** Pet coins (since 2.4.0): one wallet for the two of you, for everything pet related. Stardust is only for the galaxy. */
+  coins?: number;
+  home?: Home;
+  /** Styles you own, as "item:style". */
+  styles?: string[];
+  /** 1 once the 2.4.0 economy migration ran (storages to coins, adoption stardust refunded). */
+  econ?: number;
+  /** Days together already turned into stardust. Missing until the first catch-up. */
+  daysPaid?: number;
 }
 
 export const SPECIES: Record<string, string[]> = {
@@ -73,12 +91,39 @@ export const SPECIES: Record<string, string[]> = {
   rabbit: ["hollandlop", "dwarf", "lionhead", "rex"],
   parrot: ["budgie", "cockatiel", "lovebird", "conure"],
 };
+/** What adopting cost in stardust before 2.4.0: refunded once by migrateEcon. */
 export const ADOPT_COST = [0, 200, 500];
+/** Adopting costs coins since 2.4.0: free, then 300, then 800. */
+export const ADOPT_COINS = [0, 300, 800];
+export const CUDDLE_EVERY = 60 * 60_000;
 export const MAX_PETS = 3;
 export const PAT_EVERY = 30 * 60_000;
 const DAILY_CAP: Record<Kind, number> = { mood: 3, note: 5, pic: 6, round: 30, trip: 3 };
 const STAR: Record<Kind, number> = { mood: 3, note: 5, pic: 2, round: 2, trip: 15 };
-const GIFT: Record<Kind, Partial<Store>> = { mood: { love: 2, food: 1 }, note: { food: 2, drink: 1 }, pic: { love: 1 }, round: { drink: 1, food: 1 }, trip: { love: 3, food: 2, drink: 2 } };
+/** Coins per counted activity (a tracked date pays each of you, so twice). */
+export const COIN: Record<Kind, number> = { mood: 5, note: 8, pic: 3, round: 3, trip: 25 };
+
+/** Needs fall this much per hour (per pet, before the more-pets multiplier). */
+export const RATE: Record<Need, number> = { hunger: 4.2, thirst: 5, love: 2.8 };
+/**
+ * Home items: price, the need they look after, the level they hold it at, and the refill price per pet per day.
+ * Toys only hold love at 60: content, but the rest of a pet's happiness comes from you. The bed is a one-time
+ * buy that makes love fall 25% slower.
+ */
+export const ITEMS: Record<Item, { price: number; need?: Need; level?: number; perDay?: number; name: string }> = {
+  feeder: { price: 120, need: "hunger", level: 80, perDay: 4, name: "Auto feeder" },
+  fountain: { price: 100, need: "thirst", level: 80, perDay: 3, name: "Water fountain" },
+  toys: { price: 80, need: "love", level: 60, perDay: 2, name: "Toys" },
+  bed: { price: 150, name: "Cozy bed" },
+};
+/** Looks for each item: [id, name, coins]. The first is what you get with the item. */
+export const STYLES: Record<Item, [string, string, number][]> = {
+  feeder: [["classic", "Classic", 0], ["ceramic", "Ceramic", 60], ["copper", "Copper", 100], ["starry", "Starry", 140]],
+  fountain: [["classic", "Classic", 0], ["glass", "Glass", 60], ["lotus", "Lotus", 100], ["moonlit", "Moonlit", 140]],
+  toys: [["classic", "Classic", 0], ["pastel", "Pastel", 60], ["rainbow", "Rainbow", 100]],
+  bed: [["classic", "Classic", 0], ["velvet", "Velvet", 80], ["cloud", "Cloud", 120]],
+};
+export const REFILL_DAYS = 7;
 
 /** Milestones: [id, what it counts, threshold, stardust, comets]. */
 export const MILESTONES: [string, string, number, number, number][] = [
@@ -107,16 +152,71 @@ export function newCosmos(members: string[], now: number, tz: number, carry: num
   const c: Cosmos = {
     v: 1, members: [a, b], tz, stardust: carry, lifetime: carry + 300, comets: 1, seed: randSeed(rand), candidates: [],
     scannedAt: now, day: dayOf(now, tz), counts: {}, conjDay: "", streak: 0, milestones: [],
-    stores: { [a]: { food: 5, drink: 5, love: 5 }, [b]: { food: 5, drink: 5, love: 5 } }, pets: [], log: [],
+    stores: {}, pets: [], log: [],
   };
   log(c, now, "born", "A galaxy began to spin");
+  migrateEcon(c, now);
   return c;
 }
 
-const give = (c: Cosmos, user: string, g: Partial<Store>) => {
-  const s = c.stores[user]; if (!s) return;
-  s.food = clamp(s.food + (g.food ?? 0), 0, 99); s.drink = clamp(s.drink + (g.drink ?? 0), 0, 99); s.love = clamp(s.love + (g.love ?? 0), 0, 99);
-};
+const petMult = (c: Cosmos) => 1 + .35 * Math.max(0, c.pets.length - 1);
+/** Need points an item gives in a day for all your pets now. */
+const perDayPoints = (c: Cosmos, item: Item) => { const n = ITEMS[item].need; return n ? RATE[n] * 24 * petMult(c) * Math.max(1, c.pets.length) : 0; };
+/** A full item: a week for the pets you have now. */
+export const capacity = (c: Cosmos, item: Item) => r1(perDayPoints(c, item) * REFILL_DAYS);
+export const daysLeft = (c: Cosmos, item: Item) => { const it = c.home?.[item] as Stocked | undefined; const d = perDayPoints(c, item); return it && d > 0 ? Math.round(it.stock / d * 10) / 10 : 0; };
+/** Coins to fill [item] back up: its price per pet per day, for what's missing. */
+export function refillPrice(c: Cosmos, item: Item): number {
+  const def = ITEMS[item]; const it = c.home?.[item] as Stocked | undefined;
+  if (!def.need || !it) return 0;
+  const missing = Math.max(0, capacity(c, item) - it.stock);
+  return Math.ceil(def.perDay! * missing / (RATE[def.need] * 24));
+}
+
+/**
+ * The 2.4.0 economy, once per couple: every food, drink and love item left in either storage becomes 3 coins,
+ * plus 100 to start; a free feeder and fountain, filled for 3 days; and the stardust spent adopting the pets
+ * you have comes back to the galaxy.
+ */
+export function migrateEcon(c: Cosmos, now: number) {
+  if (c.econ) return;
+  c.econ = 1;
+  let items = 0;
+  for (const st of Object.values(c.stores ?? {})) items += (st.food ?? 0) + (st.drink ?? 0) + (st.love ?? 0);
+  const coins = items * 3 + 100;
+  c.coins = (c.coins ?? 0) + coins;
+  c.stores = {};
+  c.home = c.home ?? {};
+  c.styles = c.styles ?? [];
+  for (const item of ["feeder", "fountain"] as Item[]) {
+    c.home[item] = { stock: r1(perDayPoints(c, item) * 3), style: "classic" };
+    if (!c.styles.includes(`${item}:classic`)) c.styles.push(`${item}:classic`);
+  }
+  const refund = c.pets.reduce((a, _, i) => a + (ADOPT_COST[i] ?? 0), 0);
+  if (refund > 0) { c.stardust += refund; log(c, now, "refund", `The ${refund} stardust you spent on pets came back to your galaxy`); }
+  log(c, now, "home", `Your pets got a feeder and a water fountain, and you have ${coins} coins to spend on them`);
+  settle(c);
+}
+
+/**
+ * Days together grow the galaxy: the first time, 1 stardust for every day so far (at most 1000), then every
+ * new day 2 plus 1 for each full year together (at most 7).
+ */
+export function applyDays(c: Cosmos, days: number, now: number) {
+  if (!(days > 0)) return;
+  if (c.daysPaid === undefined) {
+    const n = Math.min(days, 1000);
+    earn(c, n); c.daysPaid = days;
+    log(c, now, "days", `${days} days together turned into ${n} stardust`);
+    return;
+  }
+  if (days < c.daysPaid) { c.daysPaid = days; return; }   // the anniversary moved
+  let got = 0;
+  for (let d = c.daysPaid + 1; d <= days && d <= c.daysPaid + 400; d++) got += 2 + Math.min(5, Math.floor(d / 365));
+  if (got) earn(c, got);
+  c.daysPaid = days;
+}
+
 const earn = (c: Cosmos, n: number) => { c.stardust += n; c.lifetime += n; };
 
 /** Counts new events (in time order), within each person's daily caps. */
@@ -131,7 +231,7 @@ export function applyEvents(c: Cosmos, events: Event[]) {
     if (n < DAILY_CAP[e.kind]) {
       c.counts[k] = n + 1;
       earn(c, STAR[e.kind]);
-      if (e.kind === "trip") for (const m of c.members) give(c, m, GIFT.trip); else give(c, e.user, GIFT[e.kind]);
+      c.coins = (c.coins ?? 0) + COIN[e.kind] * (e.kind === "trip" ? 2 : 1);
     }
     // both shared a mood today: a bonus, and a streak toward a comet
     if (e.kind === "mood" && c.conjDay !== d && c.members.every((m) => (c.counts[`${m}:mood`] ?? 0) > 0)) {
@@ -155,17 +255,39 @@ export function applyMilestones(c: Cosmos, totals: Record<string, number>, at: n
   }
 }
 
-/** Needs fall with time; every extra pet makes them all fall faster. Deep bonds fade slower. */
+/**
+ * A need falls by [drop]; the home item for it gives back whatever brings it up to the item's level, as far as
+ * its stock goes. Worked out before clamping at 0, so a long gap spends the stock the whole gap would have.
+ */
+function fallWith(c: Cosmos, p: Pet, need: Need, drop: number, item: Item) {
+  let v = p[need] - drop;
+  const it = c.home?.[item] as Stocked | undefined; const level = ITEMS[item].level!;
+  if (it && it.stock > 0 && v < level) {
+    const add = Math.min(level - v, it.stock);
+    v += add; it.stock = r1(Math.max(0, it.stock - add));
+  }
+  p[need] = r1(clamp(v));
+}
+/** Right after something is added or filled: the pets get what it gives at once. */
+function settle(c: Cosmos) {
+  for (const p of c.pets) { fallWith(c, p, "hunger", 0, "feeder"); fallWith(c, p, "thirst", 0, "fountain"); fallWith(c, p, "love", 0, "toys"); }
+}
+
+/**
+ * Needs fall with time; every extra pet makes them all fall faster. The home's feeder, fountain and toys hold
+ * their need at their level while they have stock (the bed slows love). Deep bonds fade slower.
+ */
 export function tickPets(c: Cosmos, now: number) {
-  const mult = 1 + .35 * Math.max(0, c.pets.length - 1);
+  const mult = petMult(c);
+  const fall = (p: Pet, need: Need, drop: number, item: Item) => fallWith(c, p, need, drop, item);
   for (const p of c.pets) {
     // pets from before growing existed: give them the growth their age would have earned
     if (p.xp === undefined) p.xp = Math.floor(Math.max(0, now - p.born) / 86_400_000) * 30;
     const h = Math.max(0, now - p.lastTick) / 3_600_000;
     if (h <= 0) continue;
-    p.hunger = r1(clamp(p.hunger - 4.2 * h * mult));
-    p.thirst = r1(clamp(p.thirst - 5 * h * mult));
-    p.love = r1(clamp(p.love - 2.8 * h * mult));
+    fall(p, "hunger", RATE.hunger * h * mult, "feeder");
+    fall(p, "thirst", RATE.thirst * h * mult, "fountain");
+    fall(p, "love", RATE.love * h * mult * (c.home?.bed ? .75 : 1), "toys");
     const sulking = (p.hunger + p.thirst + p.love) / 3 < 15;
     for (const m of c.members) {
       const b = p.bond[m] ?? 30;
@@ -231,17 +353,17 @@ function pet(c: Cosmos, id: string): Pet {
 export function adopt(c: Cosmos, species: string, breed: string, name: string, id: string, now: number, coat = 0) {
   if (!SPECIES[species]?.includes(breed)) throw new CosmosError(400, "Unknown pet");
   if (c.pets.length >= MAX_PETS) throw new CosmosError(409, "Three pets is the most you can look after");
-  const cost = ADOPT_COST[c.pets.length];
-  if (c.stardust < cost) throw new CosmosError(409, `Adopting another pet takes ${cost} stardust`);
-  c.stardust -= cost;
+  pay(c, ADOPT_COINS[c.pets.length], "Adopting another pet");
   c.pets.push({ id, species, breed, coat: Math.max(0, Math.min(2, Math.floor(coat) || 0)), name, born: now, hunger: 80, thirst: 80, love: 70, bond: Object.fromEntries(c.members.map((m) => [m, 15])), lastTick: now, pats: {}, xp: 0, care: {}, gifts: {}, moments: [{ at: now, kind: "adopt", text: `${name} came home` }] });
   log(c, now, "adopt", `${name} came home`);
 }
 
-function spend(c: Cosmos, user: string, what: keyof Store) {
-  const s = c.stores[user];
-  if (!s || s[what] < 1) throw new CosmosError(409, what === "food" ? "Your food store is empty. Share a mood, write a note or play a game to fill it" : what === "drink" ? "Your drink store is empty. Write a note or play a game to fill it" : "You're out of affection to give. Share a mood or a picture to fill it");
-  s[what] -= 1;
+/** Spends coins, or says how many more are needed. */
+function pay(c: Cosmos, n: number, what: string) {
+  if (n <= 0) return;
+  const have = c.coins ?? 0;
+  if (have < n) throw new CosmosError(409, `${what} takes ${n} coins and you have ${have}. Share a mood, write a note or play a game to earn more`);
+  c.coins = have - n;
 }
 
 type CareKind = "feed" | "water" | "cuddle" | "pat";
@@ -285,16 +407,77 @@ function cared(c: Cosmos, p: Pet, user: string, kind: CareKind, now: number) {
 /** Close friends and closer get more out of each bit of care. */
 const boost = (p: Pet, user: string) => bondLevel(p.bond[user] ?? 15) >= 3 ? 1.2 : 1;
 
-export function feed(c: Cosmos, user: string, id: string, now = Date.now()) { const p = pet(c, id); spend(c, user, "food"); p.hunger = r1(clamp(p.hunger + 22 * boost(p, user))); cared(c, p, user, "feed", now); }
-export function water(c: Cosmos, user: string, id: string, now = Date.now()) { const p = pet(c, id); spend(c, user, "drink"); p.thirst = r1(clamp(p.thirst + 25 * boost(p, user))); cared(c, p, user, "water", now); }
-export function cuddle(c: Cosmos, user: string, id: string, now = Date.now()) { const p = pet(c, id); spend(c, user, "love"); p.love = r1(clamp(p.love + 18 * boost(p, user))); cared(c, p, user, "cuddle", now); }
+/** A treat or fresh water by hand: 1 coin. */
+export function feed(c: Cosmos, user: string, id: string, now = Date.now()) { const p = pet(c, id); pay(c, 1, "A treat"); p.hunger = r1(clamp(p.hunger + 22 * boost(p, user))); cared(c, p, user, "feed", now); }
+export function water(c: Cosmos, user: string, id: string, now = Date.now()) { const p = pet(c, id); pay(c, 1, "Fresh water"); p.thirst = r1(clamp(p.thirst + 25 * boost(p, user))); cared(c, p, user, "water", now); }
+/** A cuddle is free, once an hour each. */
+export function cuddle(c: Cosmos, user: string, id: string, now = Date.now()) {
+  const p = pet(c, id);
+  p.cuddles = p.cuddles ?? {};
+  if (now - (p.cuddles[user] ?? 0) < CUDDLE_EVERY) throw new CosmosError(409, `${p.name} just had a cuddle. Try again in a little while`);
+  p.cuddles[user] = now;
+  p.love = r1(clamp(p.love + 18 * boost(p, user))); cared(c, p, user, "cuddle", now);
+}
+export const cuddleReadyAt = (p: Pet, user: string) => (p.cuddles?.[user] ?? 0) + CUDDLE_EVERY;
+
+// ------------------------------------------------------------------ the shop
+function item(x: string): Item { if (!(x in ITEMS)) throw new CosmosError(400, "No such thing in the shop"); return x as Item; }
+
+/** Buys a home item. Feeder, fountain and toys come full. */
+export function buy(c: Cosmos, what: string, now: number) {
+  const it = item(what); const def = ITEMS[it];
+  c.home = c.home ?? {}; c.styles = c.styles ?? [];
+  if (c.home[it]) throw new CosmosError(409, `You already have the ${def.name.toLowerCase()}`);
+  pay(c, def.price, `The ${def.name.toLowerCase()}`);
+  if (it === "bed") c.home.bed = { style: "classic" };
+  else c.home[it] = { stock: capacity(c, it), style: "classic" };
+  if (!c.styles.includes(`${it}:classic`)) c.styles.push(`${it}:classic`);
+  log(c, now, "home", `New for the pets: ${def.name.toLowerCase()}`);
+  settle(c);
+}
+
+/** Fills an item back up to a week for the pets you have now. */
+export function refill(c: Cosmos, what: string) {
+  const it = item(what); const h = c.home?.[it] as Stocked | undefined;
+  if (!h || !ITEMS[it].need) throw new CosmosError(404, "Buy it first");
+  const price = refillPrice(c, it);
+  if (price <= 0) throw new CosmosError(409, "It's already full");
+  pay(c, price, "Filling it up");
+  h.stock = capacity(c, it);
+  settle(c);
+}
+
+/** Changes an item's look, buying the style the first time. */
+export function setStyle(c: Cosmos, what: string, style: string) {
+  const it = item(what);
+  const h = c.home?.[it];
+  if (!h) throw new CosmosError(404, "Buy it first");
+  const def = STYLES[it].find(([id]) => id === style);
+  if (!def) throw new CosmosError(400, "No such style");
+  c.styles = c.styles ?? [];
+  const key = `${it}:${style}`;
+  if (!c.styles.includes(key)) { pay(c, def[2], `The ${def[1].toLowerCase()} look`); c.styles.push(key); }
+  h.style = style;
+}
+
+/** The shop as the app shows it: each item with whether you have it, its stock in days and its refill price. */
+export function shop(c: Cosmos) {
+  return (Object.keys(ITEMS) as Item[]).map((id) => {
+    const def = ITEMS[id]; const h = c.home?.[id];
+    return {
+      id, name: def.name, price: def.price, owned: !!h, style: h?.style ?? "classic", need: def.need ?? null, level: def.level ?? null,
+      daysLeft: def.need ? daysLeft(c, id) : null, full: def.need ? REFILL_DAYS : null, refill: def.need && h ? refillPrice(c, id) : null,
+      styles: STYLES[id].map(([sid, name, price]) => ({ id: sid, name, price, owned: (c.styles ?? []).includes(`${id}:${sid}`) || (price === 0 && !!h) })),
+    };
+  });
+}
 
 /** How long [user] waits between free pats: friends and closer wait 20 minutes instead of 30. */
 export const patWait = (p: Pet, user: string) => bondLevel(p.bond[user] ?? 15) >= 2 ? 20 * 60_000 : PAT_EVERY;
 
 /**
  * A free pat: a little love, a little bond. Returns false when it's too soon. A soulmate's pat, once a day,
- * comes back with a gift: a little of everything for their storage.
+ * comes back with a gift of coins.
  */
 export function pat(c: Cosmos, user: string, id: string, now: number): boolean {
   const p = pet(c, id);
@@ -306,8 +489,8 @@ export function pat(c: Cosmos, user: string, id: string, now: number): boolean {
   p.gifts = p.gifts ?? {};
   if (bondLevel(p.bond[user] ?? 0) >= 5 && p.gifts[user] !== day) {
     p.gifts[user] = day;
-    give(c, user, { food: 2, drink: 2, love: 2 });
-    moment(p, now, "gift", "Brought you a gift: 2 of each for your storage", user);
+    c.coins = (c.coins ?? 0) + 15;
+    moment(p, now, "gift", "Brought you a gift: 15 coins", user);
   }
   return true;
 }
@@ -335,7 +518,8 @@ export function choose(c: Cosmos, seed: number, now: number) {
 
 export function summary(c: Cosmos) {
   return {
-    stardust: c.stardust, lifetime: c.lifetime, comets: c.comets, seed: c.seed,
+    stardust: c.stardust, lifetime: c.lifetime, comets: c.comets, seed: c.seed, coins: c.coins ?? 0,
+    home: (["feeder", "fountain", "toys"] as Item[]).filter((i) => c.home?.[i]).map((i) => ({ id: i, daysLeft: daysLeft(c, i) })),
     pets: c.pets.map((p) => ({ id: p.id, species: p.species, breed: p.breed, coat: p.coat ?? 0, name: p.name, born: p.born, hunger: p.hunger, thirst: p.thirst, love: p.love, bond: p.bond, mood: mood(p), growth: growth(p, Date.now()), stage: stageOf(p, Date.now()) })),
   };
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Toll
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -126,6 +127,7 @@ fun PetsScreen(vm: AppViewModel, onBack: () -> Unit) {
     var adopting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var releasing by remember { mutableStateOf(false) }
+    var shopping by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(PetVoice.muted(ctx)) }
     LaunchedEffect(Unit) { PetVoice.preload(ctx) }
     val night = LocalNight.current > .9f
@@ -139,6 +141,14 @@ fun PetsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Text("Your pets", style = Type.footnote, color = c.secondary)
                     Text(res?.cosmos?.pets?.getOrNull(sel)?.name ?: if (res?.cosmos?.pets?.isEmpty() == true) "A new friend" else "…", style = Type.title, color = c.label, maxLines = 1)
                 }
+                if (res != null) Row(
+                    Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(c.card).pressable(haptic = false) { shopping = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Toll, null, tint = Color(0xFFF2D27A), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${res.cosmos.coins}", style = Type.footnote.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium), color = c.label)
+                }
                 RoundIcon(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (muted) "Turn voices on" else "Mute voices") { muted = !muted; PetVoice.setMuted(ctx, muted) }
             }
             if (res == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.accent) }; return@Column }
@@ -146,19 +156,23 @@ fun PetsScreen(vm: AppViewModel, onBack: () -> Unit) {
             if (pets.isEmpty()) { NoPets(res) { adopting = true }; return@Column }
             if (sel >= pets.size) sel = pets.size - 1
             val pet = pets[sel]
-            PetPage(vm, res, pet, pets, sel, { sel = it }, myName, pName, me.id, partner?.id ?: "", night, muted, onAdopt = { adopting = true }, onRename = { renaming = true }, onRelease = { releasing = true })
+            PetPage(vm, res, pet, pets, sel, { sel = it }, myName, pName, me.id, partner?.id ?: "", night, muted, onAdopt = { adopting = true }, onRename = { renaming = true }, onRelease = { releasing = true }, onShop = { shopping = true })
         }
     } }
 
     if (adopting && res != null) AdoptSheet(res, onDismiss = { adopting = false }) { species, breed, coat, name ->
         vm.petAdopt(species, breed, coat, name) { ok -> if (ok) { adopting = false; sel = (vm.cosmos?.cosmos?.pets?.size ?: 1) - 1 } }
     }
+    if (shopping && res != null) ShopSheet(
+        res, res.cosmos.pets.getOrNull(sel)?.species ?: "cat", onDismiss = { shopping = false },
+        onBuy = { item -> vm.shopBuy(item) }, onStyle = { item, style -> vm.shopStyle(item, style) },
+    )
     val cur = res?.cosmos?.pets?.getOrNull(sel)
     if (renaming && cur != null) NameDialog("Rename ${cur.name}", cur.name, onDismiss = { renaming = false }) { n -> vm.petRename(cur.id, n) { renaming = false } }
     if (releasing && cur != null) AlertDialog(
         onDismissRequest = { releasing = false }, containerColor = c.sheet,
         title = { Text("Let ${cur.name} go?") },
-        text = { Text("${cur.name} will go to live with a lovely family who has a garden. You can't get them back, and the stardust you spent stays spent.", style = Type.callout, color = c.secondary) },
+        text = { Text("${cur.name} will go to live with a lovely family who has a garden. You can't get them back, and the coins you spent stay spent.", style = Type.callout, color = c.secondary) },
         confirmButton = { TextButton(onClick = { vm.petRelease(cur.id) { releasing = false; sel = 0 } }) { Text("Let go", color = c.danger) } },
         dismissButton = { TextButton(onClick = { releasing = false }) { Text("Keep", color = c.label) } },
     )
@@ -176,7 +190,7 @@ private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun PetPage(
     vm: AppViewModel, res: CosmosResponse, pet: Pet, pets: List<Pet>, sel: Int, onSelect: (Int) -> Unit,
     myName: String, pName: String, meId: String, themId: String, night: Boolean, muted: Boolean,
-    onAdopt: () -> Unit, onRename: () -> Unit, onRelease: () -> Unit,
+    onAdopt: () -> Unit, onRename: () -> Unit, onRelease: () -> Unit, onShop: () -> Unit,
 ) {
     val c = T.colors
     val ctx = LocalContext.current
@@ -198,7 +212,7 @@ private fun PetPage(
     }
     LaunchedEffect(bubbleKey) { if (bubble != null) { delay(2600L + (bubble?.length ?: 0) * 45L); bubble = null } }
     val voice: (String) -> Unit = { k -> if (!muted) PetVoice.play(ctx, k, PetVoice.pitchOf(pet.id)) }
-    val store = res.me
+    val coins = res.cosmos.coins
     val now = System.currentTimeMillis()
 
     fun care(kind: String, have: Int, run: () -> Unit) {
@@ -231,12 +245,13 @@ private fun PetPage(
             ) {
                 Icon(Icons.Rounded.Add, null, tint = c.secondary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Adopt · ${res.adoptCost ?: 0} stardust", style = Type.footnote.copy(fontWeight = FontWeight.Medium), color = c.secondary)
+                Text(if ((res.adoptCost ?: 0) == 0) "Adopt" else "Adopt · ${res.adoptCost} coins", style = Type.footnote.copy(fontWeight = FontWeight.Medium), color = c.secondary)
             }
         }
 
         // ---------- the pet, in its pool of light
         Box(Modifier.fillMaxWidth().height(340.dp).petLight(if (pet.mood == "sulking") .5f else 1f)) {
+            HomeScene(res, pet.species, night, Modifier.fillMaxSize())
             PetStage(
                 look, pet.mood, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(260.dp),
                 seed = pet.id.hashCode(), reaction = reaction, night = night, voice = voice,
@@ -263,11 +278,14 @@ private fun PetPage(
             )
         }
 
-        // ---------- looking after it, from your own storage
+        // ---------- time together: treats and water by hand cost a coin, cuddles and pats are free on a timer
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CareButton(Modifier.weight(1f), Icons.Rounded.Restaurant, "Feed", "${store.food} food") { care("food", store.food) { vm.petFeed(pet.id) } }
-            CareButton(Modifier.weight(1f), Icons.Rounded.WaterDrop, "Water", "${store.drink} drink") { care("drink", store.drink) { vm.petWater(pet.id) } }
-            CareButton(Modifier.weight(1f), Icons.Rounded.Favorite, "Cuddle", "${store.love} love") { care("love", store.love) { vm.petCuddle(pet.id) } }
+            CareButton(Modifier.weight(1f), Icons.Rounded.Restaurant, "Treat", "1 coin", dim = coins < 1) { care("food", coins) { vm.petFeed(pet.id) } }
+            CareButton(Modifier.weight(1f), Icons.Rounded.WaterDrop, "Water", "1 coin", dim = coins < 1) { care("drink", coins) { vm.petWater(pet.id) } }
+            val cWait = ((pet.cuddleReadyAt - now) / 60_000L).toInt() + 1
+            CareButton(Modifier.weight(1f), Icons.Rounded.Favorite, "Cuddle", if (pet.cuddleReadyAt <= now) "Free" else "In $cWait min", dim = pet.cuddleReadyAt > now) {
+                care("love", if (pet.cuddleReadyAt <= System.currentTimeMillis()) 1 else 0) { vm.petCuddle(pet.id) }
+            }
             val wait = ((pet.patReadyAt - now) / 60_000L).toInt() + 1
             CareButton(Modifier.weight(1f), Icons.Rounded.PanTool, "Pat", if (pet.patReadyAt <= now) "Free" else "In $wait min", dim = pet.patReadyAt > now) {
                 if (pet.patReadyAt > System.currentTimeMillis()) { reaction = PetReaction("nope"); say(PetLines.after("soon", pet, myName, pName)) }
@@ -282,8 +300,17 @@ private fun PetPage(
             Need("Water", pet.thirst.toFloat())
             Spacer(Modifier.height(12.dp))
             Need("Love", pet.love.toFloat())
-            if (pets.size > 1) Text(
-                "With ${pets.size} pets everyone gets hungry ${if (pets.size == 2) "35" else "70"}% faster",
+            val helpers = listOfNotNull(
+                "the feeder".takeIf { (res.item("feeder")?.daysLeft ?: 0.0) > 0 && res.owned("feeder") },
+                "the fountain".takeIf { (res.item("fountain")?.daysLeft ?: 0.0) > 0 && res.owned("fountain") },
+                "their toys".takeIf { (res.item("toys")?.daysLeft ?: 0.0) > 0 && res.owned("toys") },
+            )
+            Text(
+                when {
+                    helpers.isEmpty() -> "Nothing in their home is looking after them right now. Fill it up below"
+                    helpers.size == 1 -> "${helpers[0].replaceFirstChar { it.uppercase() }} is looking after them"
+                    else -> "${helpers.dropLast(1).joinToString(", ").replaceFirstChar { it.uppercase() }} and ${helpers.last()} are looking after them"
+                } + if (pets.size > 1) ". With ${pets.size} pets, things run out ${if (pets.size == 2) "a bit" else "a lot"} faster" else "",
                 style = Type.caption.copy(fontWeight = FontWeight.Normal), color = c.tertiary, modifier = Modifier.padding(top = 14.dp),
             )
         }
@@ -293,16 +320,8 @@ private fun PetPage(
         BondCard(pet, meId, themId, pName, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp).fillMaxWidth())
         MomentsCard(pet, meId, myName, pName, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp).fillMaxWidth())
 
-        // ---------- your storage
-        SoftCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp).fillMaxWidth(), padding = 18.dp) {
-            Text("Your storage", style = Type.footnote, color = c.secondary)
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                StoreCount(Icons.Rounded.Restaurant, store.food, "food")
-                StoreCount(Icons.Rounded.WaterDrop, store.drink, "drink")
-                StoreCount(Icons.Rounded.Favorite, store.love, "love")
-            }
-            Text("Moods and pictures fill your love, notes and games your food and drink. A tracked date fills both of yours", style = Type.caption.copy(fontWeight = FontWeight.Normal), color = c.tertiary, modifier = Modifier.padding(top = 12.dp))
-        }
+        // ---------- their home: the things that look after them
+        HomeCard(res, onRefill = { vm.shopRefill(it.id) }, onShop = onShop, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp).fillMaxWidth())
 
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = onRename) { Text("Rename", color = c.secondary) }
@@ -352,18 +371,6 @@ private fun Bond(name: String, v: Float, color: Color) {
     }
 }
 
-@Composable
-private fun StoreCount(icon: ImageVector, n: Int, label: String) {
-    val c = T.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = c.secondary, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("$n", style = Type.headline.copy(fontFamily = FontFamily.Monospace), color = c.label)
-        Spacer(Modifier.width(4.dp))
-        Text(label, style = Type.footnote, color = c.secondary)
-    }
-}
-
 // ------------------------------------------------------------------ no pets yet
 
 @Composable
@@ -380,7 +387,7 @@ private fun NoPets(res: CosmosResponse, onAdopt: () -> Unit) {
         }
         Text("Adopt a pet together", style = Type.title, color = c.label, modifier = Modifier.padding(top = 8.dp))
         Text(
-            "A cat, a dog, a hamster, a rabbit or a parrot to look after, the two of you. Everything you do in Tandem fills your storage with food, drink and love for it",
+            "A cat, a dog, a hamster, a rabbit or a parrot, for the two of you. A feeder and a fountain are already waiting, and everything you do in Tandem earns coins for their home",
             style = Type.callout, color = c.secondary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
         )
         Spacer(Modifier.height(12.dp))
@@ -404,7 +411,7 @@ private fun AdoptSheet(res: CosmosResponse, onDismiss: () -> Unit, onAdopt: (Str
     var name by remember { mutableStateOf(PetCatalog.suggestedNames.random()) }
     var busy by remember { mutableStateOf(false) }
     val cost = res.adoptCost ?: 0
-    val afford = res.cosmos.stardust >= cost
+    val afford = res.cosmos.coins >= cost
     val look = remember(species, breed, coat) { petLook(species, breed, coat) }
     // the sheet closes on success; after a failure (a toast says why) the button comes back
     LaunchedEffect(busy) { if (busy) { delay(4000); busy = false } }
@@ -412,7 +419,7 @@ private fun AdoptSheet(res: CosmosResponse, onDismiss: () -> Unit, onAdopt: (Str
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.sheet, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text("Adopt a pet", style = Type.title, color = c.label)
-            Text(if (cost == 0) "Your first pet is free" else "$cost stardust · you have ${res.cosmos.stardust}", style = Type.footnote, color = c.secondary)
+            Text(if (cost == 0) "Your first pet is free" else "$cost coins · you have ${res.cosmos.coins}", style = Type.footnote, color = c.secondary)
             Box(Modifier.fillMaxWidth().height(210.dp).petLight()) {
                 PetStage(look, "happy", Modifier.align(Alignment.BottomCenter).size(190.dp), seed = breed.hashCode() + coat)
             }
@@ -460,11 +467,11 @@ private fun AdoptSheet(res: CosmosResponse, onDismiss: () -> Unit, onAdopt: (Str
             }
             Spacer(Modifier.height(18.dp))
             PrimaryButton(
-                if (afford) "Adopt ${name.trim().ifBlank { "them" }}" else "Needs ${cost - res.cosmos.stardust} more stardust",
+                if (afford) "Adopt ${name.trim().ifBlank { "them" }}" else "Needs ${cost - res.cosmos.coins} more coins",
                 onClick = { busy = true; onAdopt(species, breed, coat, name.trim()) },
                 enabled = afford && name.isNotBlank(), loading = busy, color = Ivory,
             )
-            if (res.cosmos.pets.isNotEmpty()) Text("Every extra pet makes all of them get hungry, thirsty and lonely faster", style = Type.caption.copy(fontWeight = FontWeight.Normal), color = c.tertiary, modifier = Modifier.padding(top = 10.dp))
+            if (res.cosmos.pets.isNotEmpty()) Text("Every extra pet empties the feeder, fountain and toys faster", style = Type.caption.copy(fontWeight = FontWeight.Normal), color = c.tertiary, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }

@@ -2,7 +2,7 @@ package app.tandem.data
 
 import kotlinx.serialization.Serializable
 
-/** The couple's cosmos, as the server keeps it (see backend/src/cosmos.ts): stardust, storages, pets and the galaxy seed. */
+/** The couple's cosmos, as the server keeps it (see backend/src/cosmos.ts): stardust, coins, pets, their home and the galaxy seed. */
 @Serializable data class CosmosState(
     val members: List<String> = emptyList(),
     val tz: Int = 0,
@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
     val stores: Map<String, PetStore> = emptyMap(),
     val pets: List<Pet> = emptyList(),
     val log: List<CosmosEntry> = emptyList(),
+    /** Pet coins (since 2.4.0): one wallet for the two of you. Stardust is only for the galaxy. */
+    val coins: Int = 0,
 )
 
 @Serializable data class PetStore(val food: Int = 0, val drink: Int = 0, val love: Int = 0)
@@ -34,6 +36,8 @@ import kotlinx.serialization.Serializable
     val bond: Map<String, Double> = emptyMap(),
     val mood: String = "happy",
     val patReadyAt: Long = 0,
+    /** Cuddles are free once an hour each (since 2.4.0). */
+    val cuddleReadyAt: Long = 0,
     /** Growing up: growth points, the stage (0 baby, 1 young, 2 adult) and 0..1 across the whole way. */
     val xp: Int = 0,
     val stage: Int = 2,
@@ -99,9 +103,37 @@ fun stageName(species: String, stage: Int): String = when (species) {
     val cosmos: CosmosState = CosmosState(),
     val me: PetStore = PetStore(),
     val species: Map<String, List<String>> = emptyMap(),
+    /** Coins for the next pet. */
     val adoptCost: Int? = null,
     val maxPets: Int = 3,
+    /** The pets' home and its shop: each item with whether you have it, days of stock left and its refill price. */
+    val shop: List<ShopItem> = emptyList(),
+) {
+    fun item(id: String) = shop.firstOrNull { it.id == id }
+    fun owned(id: String) = item(id)?.owned == true
+}
+
+/**
+ * Something for the pets' home. The feeder, fountain and toys hold a need up on their own while they have stock
+ * (a refill lasts a week); the bed is bought once. [need] and [daysLeft] are null for the bed.
+ */
+@Serializable data class ShopItem(
+    val id: String = "",
+    val name: String = "",
+    val price: Int = 0,
+    val owned: Boolean = false,
+    val style: String = "classic",
+    val need: String? = null,
+    val level: Int? = null,
+    val daysLeft: Double? = null,
+    val full: Int? = null,
+    val refill: Int? = null,
+    val styles: List<ShopStyle> = emptyList(),
 )
+@Serializable data class ShopStyle(val id: String = "", val name: String = "", val price: Int = 0, val owned: Boolean = false)
+@Serializable data class HomeLeft(val id: String = "", val daysLeft: Double = 0.0)
+@Serializable data class ShopBody(val item: String)
+@Serializable data class StyleBody(val item: String, val style: String)
 
 /** The small cosmos summary /sync carries, for Today, widgets and notifications. */
 @Serializable data class CosmosSummary(
@@ -110,6 +142,9 @@ fun stageName(species: String, stage: Int): String = when (species) {
     val comets: Int = 0,
     val seed: Long = 1,
     val pets: List<Pet> = emptyList(),
+    val coins: Int = 0,
+    /** Feeder, fountain and toys you have, with days of stock left (for the running-low notification). */
+    val home: List<HomeLeft> = emptyList(),
 )
 
 @Serializable data class AdoptBody(val species: String, val breed: String, val name: String, val coat: Int = 0)

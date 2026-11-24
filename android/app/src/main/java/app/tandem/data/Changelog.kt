@@ -5,6 +5,18 @@ class ReleaseNotes(val version: String, val title: String, val date: String, val
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "2.4.0", title = "v2.4.0 · Pets that look after themselves", date = "2026-11-23",
+        items = listOf(
+            "Your pets have a home now. An auto feeder and a water fountain keep them fed and watered on their own, and toys keep them content while you're busy. Fill them up about once a week.",
+            "A free feeder and fountain are already there for you, filled for three days.",
+            "Coins: a new wallet for the two of you, just for your pets. Moods, notes, pictures, games and dates all earn coins. Whatever was left in your food, drink and love storage became coins.",
+            "A shop for their home: the feeder, fountain, toys, a cozy bed, and new looks for each of them.",
+            "Time together is for fun now. Treats and water by hand cost a coin, cuddles are free once an hour, and pats stay free. This is how pets grow close to you.",
+            "Stardust is only for your galaxy now, and it measures your bond: what you share and every day you've been together. All the stardust you spent on pets came back, and your days together so far turned into stardust too.",
+            "No more nagging: you only hear about your pets when something in their home is about to run out, or when a pet is sulking.",
+        ),
+    ),
+    ReleaseNotes(
         version = "2.3.2", title = "v2.3.2 · More real pet sounds", date = "2026-11-14",
         items = listOf(
             "Cats purr and give a happy little trill now, alongside their meow and lapping.",

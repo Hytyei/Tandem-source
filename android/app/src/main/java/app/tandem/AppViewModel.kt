@@ -272,6 +272,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun petPat(id: String, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.petPat(id) }
     fun petRename(id: String, name: String, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.petRename(id, name) }
     fun petRelease(id: String, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.petRelease(id) }
+    fun shopBuy(item: String, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.shopBuy(item) }
+    fun shopRefill(item: String, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.shopRefill(item) }
+    fun shopStyle(item: String, style: String, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.shopStyle(item, style) }
     fun galaxyReroll(done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.galaxyReroll() }
     fun galaxyChoose(seed: Long, done: (Boolean) -> Unit = {}) = cosmosRun(done) { repo.galaxyChoose(seed) }
 

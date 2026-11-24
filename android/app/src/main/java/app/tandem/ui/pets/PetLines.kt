@@ -193,9 +193,9 @@ object PetLines {
         "Yes? Can I help you", "Boop received", "Hey. I'm working here", "That tickles. Do it again. Actually don't",
         "You rang?", "I'm cute, I know. You don't have to keep checking", "Booped. Again. The audacity",
     )
-    private val emptyFood = listOf("Your food store is empty. Write a note or play a game, I'll wait", "No snacks in your storage. Go do something nice and come back", "Out of food? Share a mood. I'll be here. Hungry")
-    private val emptyDrink = listOf("No drinks left in your storage. Write a note or play a round", "Your drink store is dry. Like my bowl. Go play a game")
-    private val emptyLove = listOf("You're out of love to give. Share a mood or a picture first", "Empty on affection? Share something with {them}, then come back to me")
+    private val emptyFood = listOf("No coins for treats. Write a note or play a game, I'll wait", "Treats cost a coin and you're out. Go do something nice and come back", "Out of coins? Share a mood. I'll be here. Hungry")
+    private val emptyDrink = listOf("No coins left. Write a note or play a round", "Out of coins. Like my bowl is out of water. Go play a game")
+    private val emptyLove = listOf("Again? We just cuddled. Come back in a bit", "One cuddle an hour, or I get spoiled. Okay, more spoiled")
     private val trick = listOf("Ta-da. I learned that just for you", "Did you see that? Best friends get the good stuff", "That's my special move. Tell no one", "I only do that for my favourite people")
     private val hello = listOf("So this is home? I'll take it", "Hi. I'm yours now. No refunds", "Nice place. Where's the food", "I've decided to love you both. Don't make it weird")
     private val siblings = listOf("{sib} keeps looking at me. Make it stop", "{sib} got more snacks than me. I counted", "I like {sib}. Don't tell them", "{sib} and I have a plan. You'll see")

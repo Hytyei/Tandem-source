@@ -53,6 +53,9 @@ interface TandemApi {
     @POST("cosmos/pets/pat") suspend fun petPat(@Query("tz") tzMinutes: Int, @Body b: PetBody): CosmosResponse
     @POST("cosmos/pets/rename") suspend fun petRename(@Query("tz") tzMinutes: Int, @Body b: PetNameBody): CosmosResponse
     @POST("cosmos/pets/release") suspend fun petRelease(@Query("tz") tzMinutes: Int, @Body b: PetBody): CosmosResponse
+    @POST("cosmos/shop/buy") suspend fun shopBuy(@Query("tz") tzMinutes: Int, @Body b: ShopBody): CosmosResponse
+    @POST("cosmos/shop/refill") suspend fun shopRefill(@Query("tz") tzMinutes: Int, @Body b: ShopBody): CosmosResponse
+    @POST("cosmos/shop/style") suspend fun shopStyle(@Query("tz") tzMinutes: Int, @Body b: StyleBody): CosmosResponse
     @POST("cosmos/galaxy/reroll") suspend fun galaxyReroll(@Query("tz") tzMinutes: Int, @Body b: CosmosEmptyBody = CosmosEmptyBody()): CosmosResponse
     @POST("cosmos/galaxy/choose") suspend fun galaxyChoose(@Query("tz") tzMinutes: Int, @Body b: SeedBody): CosmosResponse
     @GET("stats") suspend fun statsDetail(@Query("tz") tzMinutes: Int): StatsDetail

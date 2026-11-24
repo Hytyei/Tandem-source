@@ -361,6 +361,9 @@ class Repository(private val context: Context) {
     suspend fun petPat(id: String): CosmosResponse = call { api.petPat(tzMinutes(), PetBody(id)) }
     suspend fun petRename(id: String, name: String): CosmosResponse = call { api.petRename(tzMinutes(), PetNameBody(id, name.trim())) }
     suspend fun petRelease(id: String): CosmosResponse = call { api.petRelease(tzMinutes(), PetBody(id)) }
+    suspend fun shopBuy(item: String): CosmosResponse = call { api.shopBuy(tzMinutes(), ShopBody(item)) }
+    suspend fun shopRefill(item: String): CosmosResponse = call { api.shopRefill(tzMinutes(), ShopBody(item)) }
+    suspend fun shopStyle(item: String, style: String): CosmosResponse = call { api.shopStyle(tzMinutes(), StyleBody(item, style)) }
     suspend fun galaxyReroll(): CosmosResponse = call { api.galaxyReroll(tzMinutes()) }
     suspend fun galaxyChoose(seed: Long): CosmosResponse = call { api.galaxyChoose(tzMinutes(), SeedBody(seed)) }
     suspend fun tripDetail(id: String): TripDetail = call { api.tripDetail(id) }

@@ -223,7 +223,7 @@ private fun EarnSheet(log: List<CosmosEntry>, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.sheet, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Text("Stardust", style = Type.title, color = c.label)
-            Text("Everything you do in Tandem earns it. Your galaxy grows with all you've ever earned, so spending never shrinks it", style = Type.footnote, color = c.secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Text("Stardust measures your bond: what you share and every day you've been together. It's only for your galaxy, which grows with all you've ever earned. Pets run on coins", style = Type.footnote, color = c.secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             listOf(
                 Triple("Share a mood", "+3", "3 a day each"),
                 Triple("Write a diary note", "+5", "5 a day each"),
@@ -231,6 +231,7 @@ private fun EarnSheet(log: List<CosmosEntry>, onDismiss: () -> Unit) {
                 Triple("Play a game round", "+2", "30 a day each"),
                 Triple("Finish a tracked date", "+15", "3 a day"),
                 Triple("You both share a mood", "+5", "once a day"),
+                Triple("Every day together", "+2", "+1 more for each year together"),
                 Triple("Seven days in a row of that", "a comet", ""),
                 Triple("Milestones", "+40 to +300", "some bring a comet"),
             ).forEach { (what, gets, note) ->

@@ -40,3 +40,6 @@ captures/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local handover doc: never committed (owner rule)
+Instructions.md

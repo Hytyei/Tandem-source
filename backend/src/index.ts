@@ -2069,8 +2069,12 @@ async function loadCosmos(c: Ctx): Promise<{ s: Cosmos.Cosmos; version: number; 
     }
     const t = now();
     Cosmos.applyEvents(s, await cosmosEvents(c.env, coupleId, s.scannedAt));
-    Cosmos.applyMilestones(s, await cosmosTotals(c.env, coupleId, couple.anniversary), t);
+    const totals = await cosmosTotals(c.env, coupleId, couple.anniversary);
+    Cosmos.applyMilestones(s, totals, t);
+    Cosmos.applyDays(s, totals.days, t);
     Cosmos.tickPets(s, t);
+    // after the tick, so the starter feeder and fountain aren't spent on the time before they existed
+    Cosmos.migrateEcon(s, t);
     if (!row) {
       const ins = await c.env.DB.prepare("INSERT OR IGNORE INTO cosmos (couple_id, state, version, updated_at) VALUES (?,?,1,?)").bind(coupleId, JSON.stringify(s), t).run();
       if (!ins.meta.changes) continue;
@@ -2087,13 +2091,15 @@ function cosmosJson(s: Cosmos.Cosmos, me: string) {
   return {
     cosmos: {
       ...s, counts: undefined,
-      pets: s.pets.map((p) => ({ ...p, mood: Cosmos.mood(p), patReadyAt: (p.pats[me] ?? 0) + Cosmos.patWait(p, me), growth: Cosmos.growth(p, now()), stage: Cosmos.stageOf(p, now()), xp: p.xp ?? 0, next: Cosmos.nextStage(p, now()) })),
+      coins: s.coins ?? 0,
+      pets: s.pets.map((p) => ({ ...p, mood: Cosmos.mood(p), patReadyAt: (p.pats[me] ?? 0) + Cosmos.patWait(p, me), cuddleReadyAt: Cosmos.cuddleReadyAt(p, me), growth: Cosmos.growth(p, now()), stage: Cosmos.stageOf(p, now()), xp: p.xp ?? 0, next: Cosmos.nextStage(p, now()) })),
     },
     bondLevels: Cosmos.BOND_LEVELS,
     stages: Cosmos.SPECIES_STAGES,
     me: s.stores[me] ?? { food: 0, drink: 0, love: 0 },
     species: Cosmos.SPECIES,
-    adoptCost: Cosmos.ADOPT_COST[s.pets.length] ?? null,
+    adoptCost: Cosmos.ADOPT_COINS[s.pets.length] ?? null,
+    shop: Cosmos.shop(s),
     maxPets: Cosmos.MAX_PETS,
   };
 }
@@ -2123,6 +2129,10 @@ const cosmosCuddle = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.cuddle(s, c.us
 const cosmosPat = (c: Ctx) => cosmosAction(c, (s, b) => { Cosmos.pat(s, c.user.id, petId(b), now()); });
 const cosmosRename = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.rename(s, petId(b), str(b.name, "name", 1, 24)));
 const cosmosRelease = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.release(s, petId(b), now()));
+const shopItem = (b: any) => String(b?.item ?? "");
+const cosmosBuy = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.buy(s, shopItem(b), now()));
+const cosmosRefill = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.refill(s, shopItem(b)));
+const cosmosStyle = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.setStyle(s, shopItem(b), String(b?.style ?? "")));
 const cosmosReroll = (c: Ctx) => cosmosAction(c, (s) => Cosmos.reroll(s, cosmosRand));
 const cosmosChoose = (c: Ctx) => cosmosAction(c, (s, b) => Cosmos.choose(s, Number(b.seed), now()));
 
@@ -2183,6 +2193,9 @@ route("POST", "/cosmos/pets/cuddle", cosmosCuddle);
 route("POST", "/cosmos/pets/pat", cosmosPat);
 route("POST", "/cosmos/pets/rename", cosmosRename);
 route("POST", "/cosmos/pets/release", cosmosRelease);
+route("POST", "/cosmos/shop/buy", cosmosBuy);
+route("POST", "/cosmos/shop/refill", cosmosRefill);
+route("POST", "/cosmos/shop/style", cosmosStyle);
 route("POST", "/cosmos/galaxy/reroll", cosmosReroll);
 route("POST", "/cosmos/galaxy/choose", cosmosChoose);
 route("POST", "/events", eventPost);

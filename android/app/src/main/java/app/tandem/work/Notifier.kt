@@ -173,21 +173,21 @@ object Notifier {
             }
         }
         sp.edit().putStringSet("games_noticed", waitingKeys).apply()
-        // pets: one note when a pet starts needing you (each change announced once)
-        data.cosmos?.pets?.forEachIndexed { i, pet ->
-            val low = minOf(pet.hunger, pet.thirst, pet.love)
-            val need = when {
-                pet.mood == "sulking" -> "sulking"
-                low < 25 -> when (low) { pet.hunger -> "hungry"; pet.thirst -> "thirsty"; else -> "lonely" }
-                else -> ""
+        // pets look after themselves now (2.4.0): the home only speaks up when something is about to run out,
+        // once each time it runs low, and a sulking pet still tells you
+        data.cosmos?.home?.forEachIndexed { i, h ->
+            val low = h.daysLeft <= 1.0
+            val key = "home_low_${h.id}"
+            if (low && !sp.getBoolean(key, false)) {
+                val what = when (h.id) { "feeder" -> "The feeder"; "fountain" -> "The water fountain"; else -> "The toys" }
+                notes += Note(ID_PET + 3 + i, "Your pets", if (h.daysLeft <= 0.05) "$what is empty. You can fill it up on the pets page" else "$what runs out in about a day", "Today")
             }
+            sp.edit().putBoolean(key, low).apply()
+        }
+        data.cosmos?.pets?.forEachIndexed { i, pet ->
+            val need = if (pet.mood == "sulking") "sulking" else ""
             val key = "pet_need_${pet.id}"
-            if (need.isNotEmpty() && sp.getString(key, "") != need) notes += Note(ID_PET + i, pet.name, when (need) {
-                "sulking" -> "Is sulking. It's been a while. A cuddle would help"
-                "hungry" -> "Is hungry and would like you to know it"
-                "thirsty" -> "Is thirsty. The water bowl is very empty"
-                else -> "Misses you both. Come say hi"
-            }, "Today")
+            if (need.isNotEmpty() && sp.getString(key, "") != need) notes += Note(ID_PET + i, pet.name, "Is sulking. It's been a while. A cuddle would help", "Today")
             sp.edit().putString(key, need).apply()
         }
 
