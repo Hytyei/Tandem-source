@@ -1,6 +1,7 @@
 // Tandem API — Cloudflare Worker + D1. No external dependencies.
 import * as Planet from "./planet.ts";
 import * as Cosmos from "./cosmos.ts";
+import { normalizeScore } from "./scores.ts";
 
 export interface Env {
   DB: D1Database;
@@ -1478,7 +1479,7 @@ async function memories(c: Ctx): Promise<Response> {
 // ------------------------------------------------------------- minigames: turn-based timed matches, high scores, goals
 // A match is N rounds of one game. Every round both players play the SAME seeded, timed run on their own phone, one after the other
 // (the starter goes first in odd rounds, the partner in even rounds). Higher score wins the round; most rounds wins the match.
-// Since 2.3.0 no game has a score ceiling: games are timed or end at three lives, and the max is only a sanity
+// Games are timed, end at three lives or (word, code, bj since 2.5.0) have a fixed length; the max is only a sanity
 // limit against a tampered client.
 const GAMES: Record<string, { max: number }> = {
   heart: { max: 50000 },    // Heart Catch: 10 per heart, until 3 hearts fade (since 2.3.0)
@@ -1486,21 +1487,21 @@ const GAMES: Record<string, { max: number }> = {
   math: { max: 50000 },    // Math Sprint: correct answers in 45 s
   draw: { max: 50000 },   // Quick Draw: reaction points per try until 3 lives are lost (endless since 2.3.0)
   seq: { max: 50000 },      // Next Number: pattern puzzles in 60 s (+10 right, -5 wrong)
-  code: { max: 50000 },    // Code Breaker: crack as many 4-colour codes as you can in 3 minutes (since 2.3.0)
+  code: { max: 50000 },    // Code Breaker: two 4-colour codes (since 2.5.0)
   lights: { max: 1000 }, // Lights Out: switch every light off, fewer moves + faster = more
   slide: { max: 1000 },   // Slide Puzzle: 3x3 tiles back in order, faster + fewer moves = more (retired in the app; kept so running matches finish)
   odd: { max: 50000 },     // Odd One Out: spot the different emoji, 45 s
   target: { max: 50000 },  // Make the Target: tap numbers that add up to the target, 60 s
   echo: { max: 50000 },    // Echo: repeat the growing light pattern, 2 lives
-  mole: { max: 50000 },    // Whack-a-Mole: 40 s, moles +, bombs -
+  mole: { max: 50000 },    // Whack-a-Mole: until 3 lives are lost (since 2.5.0)
   stack: { max: 50000 },   // Stack: floors * 10 + perfect drops * 5
   flap: { max: 50000 },    // Flappy Heart: gaps passed * 10
   stroop: { max: 50000 },  // Colour Clash: 30 s, tap the ink colour
-  word: { max: 50000 },    // Word Duel: as many 5-letter words as you can in 3 minutes (since 2.3.0)
-  bj: { max: 50000 },      // Blackjack: chips after 3 minutes of hands (start 500; since 2.3.0)
+  word: { max: 50000 },    // Word Duel: three 5-letter words (since 2.5.0)
+  bj: { max: 50000 },      // Blackjack: chips after ten hands (start 500; since 2.5.0)
   path: { max: 50000 },    // Star Path: tap constellation stars in order, 45 s
   orbit: { max: 50000 },   // Orbit: tap as the moon passes the gate, 3 lives
-  drift: { max: 50000 },   // Meteor Drift: catch stars, dodge meteors, 45 s
+  drift: { max: 50000 },   // Meteor Drift: until 3 meteors hit (since 2.5.0)
   pulse: { max: 50000 },  // Pulse: tap as each ring meets the circle, 3 lives (2.3.0)
   firefly: { max: 50000 }, // Firefly Count: how many lit up, 45 s (2.3.0)
   twins: { max: 50000 },   // Twin Stars: find the two that match, 45 s (2.3.0)
@@ -1689,8 +1690,10 @@ async function matchScore(c: Ctx): Promise<Response> {
   const first = b.round % 2 === 1 ? m.created_by : (m.created_by === c.user.id ? partner.id : c.user.id);
   if (c.user.id !== first && !has(b.round, first)) throw new HttpError(409, "It's not your turn yet");
   const t = now();
-  await c.env.DB.prepare("INSERT INTO game_scores (match_id, round, user_id, score, created_at) VALUES (?,?,?,?,?)").bind(m.id, b.round, c.user.id, b.score, t).run();
   const perf = cleanPerf(b.perf);
+  // an app from before 2.5.0 can still send a longer round: bring it to today's length
+  const score = normalizeScore(m.game, b.score, perf ? perf.hits + perf.misses : 0);
+  await c.env.DB.prepare("INSERT INTO game_scores (match_id, round, user_id, score, created_at, raw_score) VALUES (?,?,?,?,?,?)").bind(m.id, b.round, c.user.id, score, t, score === b.score ? null : b.score).run();
   if (perf) {
     // best effort: stats must never stop a score from being saved (e.g. before migration 0007 has been run)
     try {
@@ -1698,7 +1701,7 @@ async function matchScore(c: Ctx): Promise<Response> {
         .bind(m.id, b.round, c.user.id, m.game, perf.best, perf.avg, perf.n, perf.hits, perf.misses).run();
     } catch { /* ignore */ }
   }
-  scores.push({ match_id: m.id, round: b.round, user_id: c.user.id, score: b.score, created_at: t });
+  scores.push({ match_id: m.id, round: b.round, user_id: c.user.id, score, created_at: t });
   if (scores.length === m.rounds * 2) {
     const wins: Record<string, number> = { [c.user.id]: 0, [partner.id]: 0 };
     const total: Record<string, number> = { [c.user.id]: 0, [partner.id]: 0 };

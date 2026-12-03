@@ -5,6 +5,17 @@ class ReleaseNotes(val version: String, val title: String, val date: String, val
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "2.5.0", title = "v2.5.0 · Shorter duels, faster arcades", date = "2026-12-03",
+        items = listOf(
+            "Fixed Word Duel: every word after the first was still being checked against the first one, which could even take points away.",
+            "Word Duel is three words, Code Breaker is two codes and Blackjack is ten hands.",
+            "Whack-a-Mole and Meteor Drift no longer run on a clock. You have three lives, and they get very fast.",
+            "Quick Draw speeds up the longer you last: shorter waits and less time to react.",
+            "Old scores from the endless Word Duel, Code Breaker and Blackjack rounds were scaled down so they don't tower over new ones. A long Word Duel round counts as one word. Match winners stay as they were.",
+            "Both of you should update before playing again: the games changed.",
+        ),
+    ),
+    ReleaseNotes(
         version = "2.4.0", title = "v2.4.0 · Pets that look after themselves", date = "2026-11-23",
         items = listOf(
             "Your pets have a home now. An auto feeder and a water fountain keep them fed and watered on their own, and toys keep them content while you're busy. Fill them up about once a week.",

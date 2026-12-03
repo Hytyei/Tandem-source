@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS game_scores (
   user_id TEXT NOT NULL,
   score INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
+  raw_score INTEGER,           -- the score before 2.5.0 shortened word, code and bj (migration 0012)
   PRIMARY KEY (match_id, round, user_id)
 );
 

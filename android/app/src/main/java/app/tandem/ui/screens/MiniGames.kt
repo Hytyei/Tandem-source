@@ -648,11 +648,16 @@ private enum class DrawState { Waiting, Ready, Early, Result }
 @Composable
 private fun QuickDrawGame(seed: Long, onDone: (Int) -> Unit) {
     // endless since 2.3.0: tries keep coming until three lives are gone. A life goes for tapping early or for
-    // being too slow, and "too slow" gets stricter as you go. Same waits for both of you (the seed).
+    // being too slow. Since 2.5.0 the pace climbs: shorter waits, quicker turnarounds and a tighter limit.
+    // Same waits for both of you (the seed).
     val rnd = remember(seed) { Random(seed) }
     val delays = remember(seed) { mutableListOf<Long>() }
-    fun delayOf(i: Int): Long { while (delays.size <= i) delays += 1200L + rnd.nextInt(0, 3000); return delays[i] }
-    fun limitOf(i: Int) = (650 - i * 12).coerceAtLeast(330)
+    fun delayOf(i: Int): Long {
+        while (delays.size <= i) delays += ((1000L + rnd.nextInt(0, 2800)) * (1f - delays.size * .05f).coerceAtLeast(.28f)).toLong()
+        return delays[i]
+    }
+    fun limitOf(i: Int) = (650 - i * 20).coerceAtLeast(290)
+    fun pauseOf(i: Int) = (1000L - i * 45).coerceAtLeast(420L)
     var tryIdx by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf(DrawState.Waiting) }
     var readyAt by remember { mutableLongStateOf(0L) }
@@ -674,7 +679,7 @@ private fun QuickDrawGame(seed: Long, onDone: (Int) -> Unit) {
                 if (state == DrawState.Ready) { lives--; perf.miss(); lastMs = -1; fx.burst(FxKind.Bad, "Too slow"); state = DrawState.Early }
             }
             DrawState.Early, DrawState.Result -> {
-                delay(1000)
+                delay(pauseOf(tryIdx))
                 if (lives <= 0) { if (!over) { over = true; up(points) } } else { tryIdx++; state = DrawState.Waiting }
             }
         }
@@ -798,9 +803,9 @@ private class CodeGuess(val pegs: List<Int>, val exact: Int, val near: Int)
 
 @Composable
 private fun CodeBreakerGame(seed: Long, onDone: (Int) -> Unit) {
-    // endless since 2.3.0: crack as many codes as you can in three minutes. Out of guesses? The code is shown
-    // and the next one starts (a few points for what you found).
-    val total = 180_000L
+    // two codes since 2.5.0, no clock. Out of guesses? The code is shown and the next one starts (a few
+    // points for what you found).
+    val rounds = 2
     val maxGuesses = 8
     var codeIdx by remember { mutableIntStateOf(0) }
     val secret = remember(seed, codeIdx) { CODE_COLORS.indices.toList().shuffled(Random(seed * 17 + codeIdx)).take(4) }
@@ -810,17 +815,19 @@ private fun CodeBreakerGame(seed: Long, onDone: (Int) -> Unit) {
     var cracked by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
+    var resolving by remember { mutableStateOf(false) }   // a code just ended: no more guesses for it
     val fx = LocalFx.current
     val perf = LocalPerf.current
-    val elapsed = rememberClock(!finished, total) { finished = true; onDone(points) }
+    val done by rememberUpdatedState(onDone)
     val c = T.colors
 
     fun submit() {
-        if (current.size != 4 || finished || reveal) return
+        if (current.size != 4 || finished || reveal || resolving) return
         val exact = current.indices.count { current[it] == secret[it] }
         var common = 0
         for (col in CODE_COLORS.indices) common += minOf(current.count { it == col }, secret.count { it == col })
         guesses = guesses + CodeGuess(current, exact, common - exact)
+        if (exact == 4 || guesses.size >= maxGuesses) resolving = true
         current = emptyList()
         if (exact == 4) fx.burstAt(FxKind.Confetti, fx.w / 2f, fx.h * .4f, "Cracked") else if (exact > 0) fx.burstAt(FxKind.Ring, fx.w / 2f, fx.h * .4f)
     }
@@ -830,8 +837,9 @@ private fun CodeBreakerGame(seed: Long, onDone: (Int) -> Unit) {
         if (solved || guesses.size >= maxGuesses) {
             if (solved) { points += 300 + (maxGuesses - guesses.size) * 40; cracked++; perf.hit() }
             else { points += (guesses.maxOf { it.exact }) * 25; perf.miss(); reveal = true }
-            delay(if (solved) 700 else 1600)
-            reveal = false; codeIdx++
+            delay(if (solved) 900 else 1600)
+            if (codeIdx >= rounds - 1) { finished = true; done(points) }
+            else { reveal = false; current = emptyList(); resolving = false; codeIdx++ }
         }
     }
 
@@ -845,7 +853,7 @@ private fun CodeBreakerGame(seed: Long, onDone: (Int) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Hud(total - elapsed, total, points, "code ${codeIdx + 1} · $cracked cracked · guess ${(guesses.size + 1).coerceAtMost(maxGuesses)} of $maxGuesses")
+        RoundHud(points, "Code", "${codeIdx + 1} / $rounds", detail = "$cracked cracked · guess ${(guesses.size + 1).coerceAtMost(maxGuesses)} of $maxGuesses")
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(maxGuesses) { row ->
                 val g = guesses.getOrNull(row)
@@ -873,7 +881,7 @@ private fun CodeBreakerGame(seed: Long, onDone: (Int) -> Unit) {
         }
         Row(Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { current = emptyList() }, modifier = Modifier.weight(1f)) { Text("Clear", color = c.secondary) }
-            Box(Modifier.weight(2f)) { PrimaryButton("Guess", onClick = { submit() }, enabled = current.size == 4 && !finished && !reveal, color = Ivory) }
+            Box(Modifier.weight(2f)) { PrimaryButton("Guess", onClick = { submit() }, enabled = current.size == 4 && !finished && !reveal && !resolving, color = Ivory) }
         }
     }
 }

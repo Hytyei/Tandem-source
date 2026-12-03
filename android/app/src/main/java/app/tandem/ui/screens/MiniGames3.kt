@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -209,17 +210,28 @@ internal fun OrbitGame(seed: Long, onDone: (Int) -> Unit) {
 // ------------------------------------------------------------------ Meteor Drift
 private class Fall(val t: Long, val x: Float, val meteor: Boolean, val dur: Long)
 
+/** Things fall ever faster and ever closer together; after a minute and a half it only gets worse. */
+private fun fallTime(t: Long): Long = (560 + 2140 * exp(-t / 34000.0) - (t - 90_000).coerceAtLeast(0) / 300).toLong().coerceAtLeast(360)
+private fun fallGap(t: Long): Long = (135 + 425 * exp(-t / 32000.0) - (t - 90_000).coerceAtLeast(0) / 1000).toLong().coerceAtLeast(95)
+private const val DRIFT_HORIZON = 600_000L
+/** The first fall that can still be on screen at [ms] (none takes longer than 2.7 s). */
+private fun firstOnScreen(falls: List<Fall>, ms: Long): Int {
+    var lo = 0; var hi = falls.size
+    while (lo < hi) { val mid = (lo + hi) / 2; if (falls[mid].t < ms - 2800) lo = mid + 1 else hi = mid }
+    return lo
+}
+
 @Composable
 internal fun DriftGame(seed: Long, onDone: (Int) -> Unit) {
-    val total = 45_000L
+    // endless since 2.5.0: three lives, one for each meteor that hits you
     val falls = remember(seed) {
         val r = Random(seed)
         buildList {
             var t = 500L
-            while (t < total - 1200) {
-                val meteorOdds = 30 + (t / 2000).toInt()
-                add(Fall(t, .08f + r.nextFloat() * .84f, r.nextInt(100) < meteorOdds, (2700 - t / 25).coerceAtLeast(1400)))
-                t += (560 - t / 120).coerceAtLeast(230)
+            while (t < DRIFT_HORIZON) {
+                val meteorOdds = (30 + (t / 1500).toInt()).coerceAtMost(72)
+                add(Fall(t, .08f + r.nextFloat() * .84f, r.nextInt(100) < meteorOdds, fallTime(t)))
+                t += fallGap(t)
             }
         }
     }
@@ -235,34 +247,44 @@ internal fun DriftGame(seed: Long, onDone: (Int) -> Unit) {
     val fx = LocalFx.current
     val c = T.colors
     val density = LocalDensity.current.density
-    val elapsed = rememberClock(true, total) {
-        repeat(falls.indices.count { !falls[it].meteor && it !in caught && falls[it].t + falls[it].dur < total }) { perf.miss() }
-        onDone(points.coerceAtLeast(0))
+    var lives by remember { mutableIntStateOf(3) }
+    var over by remember { mutableStateOf(false) }
+    val done by rememberUpdatedState(onDone)
+    var lastMs by remember { mutableLongStateOf(0L) }
+    fun end() {
+        if (over) return
+        over = true
+        repeat(falls.indices.count { !falls[it].meteor && it !in caught && falls[it].t + falls[it].dur < lastMs }) { perf.miss() }
+        done(points.coerceAtLeast(0))
     }
+    val elapsed = rememberClock(!over, DRIFT_HORIZON) { end() }
     val now by rememberUpdatedState(elapsed)
 
     // your light glides toward your finger, and things that reach it are caught (or hurt)
     LaunchedEffect(box) {
         if (box.width == 0) return@LaunchedEffect
         var last = 0L
-        while (true) {
+        while (!over) {
             val t = withFrameMillis { it }
             val dt = if (last == 0L) .016f else ((t - last) / 1000f).coerceIn(0f, .05f)
             last = t
-            px += (target - px) * (1f - kotlin.math.exp(-14f * dt))
+            px += (target - px) * (1f - exp(-14f * dt))
             trail.addFirst(px); if (trail.size > 10) trail.removeLast()
             val w = box.width.toFloat(); val h = box.height.toFloat()
             val py = h * .86f
             val reach = 30f * density
             val ms = now
-            falls.forEachIndexed { i, f ->
-                if (i in caught || ms < f.t || ms > f.t + f.dur) return@forEachIndexed
+            lastMs = ms
+            var i = firstOnScreen(falls, ms) - 1
+            while (++i < falls.size && falls[i].t <= ms && !over) {
+                val f = falls[i]
+                if (i in caught || ms > f.t + f.dur) continue
                 val y = (ms - f.t).toFloat() / f.dur * (h + 40f * density) - 20f * density
                 if (abs(y - py) < reach && abs(f.x * w - px * w) < reach) {
                     caught = caught + i
                     val x = origin.x + f.x * w; val yy = origin.y + y
                     if (f.meteor) {
-                        if (ms >= shieldUntil) { points = (points - 15).coerceAtLeast(0); shieldUntil = ms + 900; perf.miss(); fx.burstAt(FxKind.Boom, x, yy, "−15") }
+                        if (ms >= shieldUntil) { lives--; shieldUntil = ms + 900; perf.miss(); fx.burstAt(FxKind.Boom, x, yy, "Hit"); if (lives <= 0) end() }
                     } else { points += 5; perf.hit(); fx.burstAt(FxKind.Coins, x, yy, "+5") }
                 }
             }
@@ -270,7 +292,7 @@ internal fun DriftGame(seed: Long, onDone: (Int) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Hud(total - elapsed, total, points, "catch stars, dodge meteors")
+        RoundHud(points, "Lives", "●".repeat(lives.coerceAtLeast(0)).ifEmpty { "–" }, detail = "catch stars, dodge meteors")
         Box(
             Modifier.weight(1f).fillMaxWidth().onSizeChanged { box = it }.onGloballyPositioned { origin = it.positionInParent() }
                 .pointerInput(Unit) {
@@ -289,8 +311,10 @@ internal fun DriftGame(seed: Long, onDone: (Int) -> Unit) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width; val h = size.height
                 val ms = elapsed
-                falls.forEachIndexed { i, f ->
-                    if (i in caught || ms < f.t || ms > f.t + f.dur) return@forEachIndexed
+                var i = firstOnScreen(falls, ms) - 1
+                while (++i < falls.size && falls[i].t <= ms) {
+                    val f = falls[i]
+                    if (i in caught || ms > f.t + f.dur) continue
                     val y = (ms - f.t).toFloat() / f.dur * (h + 40.dp.toPx()) - 20.dp.toPx()
                     val p = Offset(f.x * w, y)
                     if (f.meteor) {

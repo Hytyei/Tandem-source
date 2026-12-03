@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -99,53 +98,83 @@ private fun DrawScope.molePeek(kind: Int, up: Float, light: Color) {
     drawArc(light.copy(alpha = .3f), 0f, 180f, false, hole - Offset(hw, hh), Size(hw * 2, hh * 2), style = Stroke(1.dp.toPx()))
 }
 
+/** Moles stay up for less and less and come ever closer together; after a minute and a half it only gets worse. */
+private fun moleLife(t: Long): Long = (330 + 820 * exp(-t / 32000.0) - (t - 90_000).coerceAtLeast(0) / 600).toLong().coerceAtLeast(300)
+private fun moleGap(t: Long): Long = (170 + 530 * exp(-t / 30000.0) - (t - 90_000).coerceAtLeast(0) / 800).toLong().coerceAtLeast(130)
+private const val MOLE_HORIZON = 600_000L
+
 @Composable
 internal fun WhackGame(seed: Long, onDone: (Int) -> Unit) {
-    val total = 40_000L
+    // endless since 2.5.0: three lives. A mole that gets away or a bomb you touch costs one.
     val spawns = remember(seed) {
         val r = Random(seed)
         val freeAt = LongArray(9)
         buildList {
             var t = 600L
-            while (t < total - 400) {
-                val life = (1150L - t / 55).coerceAtLeast(620L)
+            while (t < MOLE_HORIZON) {
+                val life = moleLife(t)
                 val free = (0..8).filter { freeAt[it] <= t }
                 if (free.isNotEmpty()) {
                     val h = free[r.nextInt(free.size)]
                     val roll = r.nextInt(100)
                     add(MoleSpawn(t, h, if (roll < 14) 2 else if (roll < 22) 1 else 0, life))
-                    freeAt[h] = t + life + 120
+                    freeAt[h] = t + life + 90
                 }
-                t += (700L - t / 80).coerceAtLeast(380L)
+                t += moleGap(t)
             }
         }
     }
     var whacked by remember { mutableStateOf(setOf<Int>()) }
     var points by remember { mutableIntStateOf(0) }
     var streak by remember { mutableIntStateOf(0) }
+    var lives by remember { mutableIntStateOf(3) }
+    var over by remember { mutableStateOf(false) }
     val perf = LocalPerf.current
     val fx = LocalFx.current
-    val elapsed = rememberClock(true, total) {
-        val good = spawns.indices.count { spawns[it].kind != 2 && spawns[it].t + spawns[it].life <= total }
-        val got = whacked.count { spawns[it].kind != 2 }
-        repeat((good - got).coerceAtLeast(0)) { perf.miss() }
-        onDone(points.coerceAtLeast(0))
-    }
+    val done by rememberUpdatedState(onDone)
+    fun end() { if (!over) { over = true; done(points.coerceAtLeast(0)) } }
+    val elapsed = rememberClock(!over, MOLE_HORIZON) { end() }
     val nowMs by rememberUpdatedState(elapsed)
     val c = T.colors
 
-    fun activeAt(h: Int, t: Long): Int? = spawns.indices.firstOrNull {
-        val s = spawns[it]
-        s.hole == h && it !in whacked && t >= s.t && t < s.t + s.life
+    // moles that were up and are gone now without being tapped got away
+    LaunchedEffect(Unit) {
+        var next = 0
+        val up = ArrayList<Int>()
+        while (!over) {
+            withFrameMillis { }
+            val t = nowMs
+            while (next < spawns.size && spawns[next].t <= t) up.add(next++)
+            val gone = up.filter { spawns[it].t + spawns[it].life <= t }
+            up.removeAll(gone.toSet())
+            for (i in gone) if (!over && spawns[i].kind != 2 && i !in whacked) {
+                lives--; streak = 0; perf.miss(); fx.burst(FxKind.Bad, "Got away")
+                if (lives <= 0) end()
+            }
+        }
+    }
+
+    fun activeAt(h: Int, t: Long): Int? {
+        // spawns are in time order and none lasts longer than 1.2 s
+        var lo = 0; var hi = spawns.size
+        while (lo < hi) { val mid = (lo + hi) / 2; if (spawns[mid].t < t - 1200) lo = mid + 1 else hi = mid }
+        var i = lo
+        while (i < spawns.size && spawns[i].t <= t) {
+            val s = spawns[i]
+            if (s.hole == h && i !in whacked && t < s.t + s.life) return i
+            i++
+        }
+        return null
     }
     fun tap(h: Int) {
+        if (over) return
         val t = nowMs
         val i = activeAt(h, t)
         if (i == null) { streak = 0; perf.miss(); fx.burst(FxKind.Bad); return }
         val s = spawns[i]
         whacked = whacked + i
         when (s.kind) {
-            2 -> { points = (points - 15).coerceAtLeast(0); streak = 0; perf.miss(); fx.burst(FxKind.Boom, "−15") }
+            2 -> { lives--; streak = 0; perf.miss(); fx.burst(FxKind.Boom, "Bomb"); if (lives <= 0) end() }
             1 -> {
                 val g = 30 + minOf(streak, 5) * 2
                 points += g; streak++; perf.hit(); perf.react((t - s.t).toInt()); fx.burst(FxKind.Coins, "+$g")
@@ -158,8 +187,8 @@ internal fun WhackGame(seed: Long, onDone: (Int) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Hud(total - elapsed, total, points, if (streak >= 2) "$streak in a row" else "points")
-        Text("Tap the moles, never the bombs", style = Type.footnote, color = c.secondary, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
+        RoundHud(points, "Lives", "●".repeat(lives.coerceAtLeast(0)).ifEmpty { "–" }, detail = if (streak >= 2) "$streak in a row" else "points")
+        Text("Tap every mole, never the bombs", style = Type.footnote, color = c.secondary, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(20.dp)) {
             val gap = 12.dp
             val cell = minDp((maxWidth - gap * 2) / 3, (maxHeight - gap * 2) / 3)
@@ -171,11 +200,11 @@ internal fun WhackGame(seed: Long, onDone: (Int) -> Unit) {
                             val act = activeAt(h, elapsed)
                             val s = act?.let { spawns[it] }
                             val up = if (s == null) 0f else {
-                                val inP = ((elapsed - s.t) / 140f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
-                                val outP = ((s.t + s.life - elapsed) / 160f).coerceIn(0f, 1f)
+                                val inP = ((elapsed - s.t) / minOf(140f, s.life * .25f)).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
+                                val outP = ((s.t + s.life - elapsed) / minOf(160f, s.life * .25f)).coerceIn(0f, 1f)
                                 min(inP, outP)
                             }
-                            Canvas(Modifier.size(cell).pointerInput(h) { detectTapGestures(onPress = { tap(h) }) }) {
+                            Canvas(Modifier.size(cell).tapAnywhere { tap(h) }) {
                                 molePeek(s?.kind ?: 0, up, c.accent)
                             }
                         }
@@ -507,11 +536,12 @@ private fun WordTile(ch: Char?, res: Int?, typing: Boolean, col: Int, size: andr
     ) { if (ch != null) Text("$ch", style = Type.title.copy(fontSize = (size.value * .48f).sp), color = Color.White) }
 }
 
+private const val WORD_ROUNDS = 3
+
 @Composable
 internal fun WordGame(seed: Long, onDone: (Int) -> Unit) {
-    // endless since 2.3.0: as many words as you can in three minutes. Out of guesses? The word is shown and
-    // the next one starts. You both get the same words in the same order (the seed).
-    val total = 180_000L
+    // three words since 2.5.0, no clock. Out of guesses? The word is shown and the next one starts.
+    // You both get the same words in the same order (the seed).
     var wordIdx by remember { mutableIntStateOf(0) }
     val answer = remember(seed, wordIdx) { WORDS[Random(seed * 13 + wordIdx).nextInt(WORDS.size)] }
     var guesses by remember(wordIdx) { mutableStateOf(listOf<String>()) }
@@ -526,6 +556,7 @@ internal fun WordGame(seed: Long, onDone: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     val c = T.colors
     var wordStart by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val done by rememberUpdatedState(onDone)
 
     fun nextWord(solved: Boolean) {
         val secs = ((SystemClock.elapsedRealtime() - wordStart) / 1000).toInt()
@@ -539,9 +570,13 @@ internal fun WordGame(seed: Long, onDone: (Int) -> Unit) {
             points += best; perf.miss()
             between = "The word was $answer"
         }
-        scope.launch { delay(if (solved) 1300 else 1800); if (!finished) { between = null; current = ""; wordIdx++; wordStart = SystemClock.elapsedRealtime() } }
+        scope.launch {
+            delay(if (solved) 1300 else 1800)
+            if (finished) return@launch
+            if (wordIdx >= WORD_ROUNDS - 1) { finished = true; done(points) }
+            else { between = null; current = ""; wordIdx++; wordStart = SystemClock.elapsedRealtime() }
+        }
     }
-    val elapsed = rememberClock(!finished, total) { if (!finished) { finished = true; onDone(points) } }
 
     val letterState = remember(guesses, wordIdx) {
         val m = HashMap<Char, Int>()
@@ -565,7 +600,7 @@ internal fun WordGame(seed: Long, onDone: (Int) -> Unit) {
     LaunchedEffect(shake) { if (shake) { delay(300); shake = false } }
 
     Column(Modifier.fillMaxSize()) {
-        Hud(total - elapsed, total, points, "word ${wordIdx + 1} · $solvedCount solved")
+        RoundHud(points, "Word", "${wordIdx + 1} / $WORD_ROUNDS", detail = "$solvedCount solved")
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
             val gap = 6.dp
             val tile = minDp((maxHeight - gap * 5) / 6, (maxWidth - gap * 4) / 5).coerceIn(30.dp, 56.dp)
@@ -604,7 +639,7 @@ private fun KeyCap(label: String, modifier: Modifier, bg: Color, dim: Boolean = 
     val c = T.colors
     Box(
         modifier.height(46.dp).clip(RoundedCornerShape(9.dp)).background(bg).border(1.dp, Color.White.copy(alpha = .06f), RoundedCornerShape(9.dp))
-            .pointerInput(label, back) { detectTapGestures(onPress = { onTap() }) },
+            .tapAnywhere(onTap),
         contentAlignment = Alignment.Center,
     ) {
         if (back) Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete", tint = c.label, modifier = Modifier.size(18.dp))
@@ -651,11 +686,11 @@ private fun CardView(id: Int, hidden: Boolean = false) {
     }
 }
 
+private const val BJ_HANDS = 10
+
 @Composable
 internal fun BlackjackGame(seed: Long, onDone: (Int) -> Unit) {
-    // since 2.3.0: as many hands as you like in three minutes, until the time is up or the chips are gone
-    val total = 180_000L
-    var timeUp by remember { mutableStateOf(false) }
+    // ten hands since 2.5.0, or until the chips are gone
     val startChips = 500
     val shoe = remember(seed) { (0 until 104).map { it % 52 }.shuffled(Random(seed)) }     // two decks, same order for both of you
     var deckPos by remember { mutableIntStateOf(0) }
@@ -674,14 +709,12 @@ internal fun BlackjackGame(seed: Long, onDone: (Int) -> Unit) {
     val c = T.colors
     val bets = listOf(25, 50, 100, 250)
 
-    // time up between hands ends it at once; in the middle of a hand, the hand is finished first
-    val elapsed = rememberClock(phase != BjPhase.End, total) { timeUp = true; if (phase == BjPhase.Bet || phase == BjPhase.Result) phase = BjPhase.End }
     fun draw(): Int { val card = shoe[deckPos % shoe.size]; deckPos++; return card }
     fun settle(text: String, net: Int, kind: FxKind?) {
         delta = net; chips = (chips + net).coerceAtLeast(0); message = text; revealed = true
         if (net > 0) perf.hit() else if (net < 0) perf.miss()
         if (kind != null) fx.burstAt(kind, fx.w / 2f, fx.h * .5f, if (net > 0) "+$net" else if (net < 0) "−${-net}" else "Push")
-        phase = if (timeUp || chips <= 0) BjPhase.End else BjPhase.Result
+        phase = if (handNo >= BJ_HANDS || chips <= 0) BjPhase.End else BjPhase.Result
     }
     fun deal() {
         val b = min(bet, chips)
@@ -728,8 +761,7 @@ internal fun BlackjackGame(seed: Long, onDone: (Int) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        val secs = ((total - elapsed) / 1000).toInt().coerceAtLeast(0)
-        RoundHud(chips, "Time", "%d:%02d".format(secs / 60, secs % 60), (total - elapsed).toFloat() / total, secs <= 10, detail = "chips · hand $handNo")
+        RoundHud(chips, "Hand", "$handNo / $BJ_HANDS", detail = "chips")
         Spacer(Modifier.weight(1f))
         // dealer
         Text("Dealer" + if (dealer.isNotEmpty() && revealed) " · ${handTotal(dealer)}" else "", style = Type.footnote, color = c.secondary, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)

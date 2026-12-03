@@ -224,9 +224,9 @@ enum class MiniGame(
     Heart("heart", "Heart Catch", "💗", Color(0xFFF2476F), "3 lives · catch every heart", "Hearts pop up all over the screen and keep coming, faster as you go. Tap each one before it fades. A heart that fades costs a life; three and it's over. Missed taps cost nothing.", "pts", doneLabel = "Out of lives"),
     Memory("memory", "Memory Match", "🧠", Color(0xFF6A5CF0), "60 seconds · board after board", "Flip two cards to find a pair. Clear a board and a bigger one is dealt, until the minute is up. Every pair scores, a cleared board scores more, a wrong pair costs a little.", "pts"),
     Sums("math", "Math Sprint", "➗", Color(0xFF14B8A6), "45 seconds · quick sums", "Answer as many sums as you can in 45 seconds. Right answers score, wrong ones cost you.", "pts"),
-    Draw("draw", "Quick Draw", "⚡", Color(0xFFF59E0B), "3 lives · wait, then tap", "Wait for the light to come on, then tap as fast as you can. Faster taps score more. Tapping early or being too slow costs a life, and too slow gets stricter as you go. Three lives.", "pts", doneLabel = "Out of lives"),
-    Mole("mole", "Whack-a-Mole", "🐹", Color(0xFF22C55E), "40 seconds · tap the moles, dodge the bombs",
-        "Moles pop out of nine holes. Tap them before they hide. A golden mole is worth lots of points, but never touch a bomb. Hits in a row build a combo, and tapping an empty hole breaks it.", "pts"),
+    Draw("draw", "Quick Draw", "⚡", Color(0xFFF59E0B), "3 lives · it keeps speeding up", "Wait for the light to come on, then tap as fast as you can. Faster taps score more. The longer you last, the shorter the waits and the less time you have. Tapping early or being too slow costs a life. Three lives.", "pts", doneLabel = "Out of lives"),
+    Mole("mole", "Whack-a-Mole", "🐹", Color(0xFF22C55E), "3 lives · it gets very fast",
+        "Moles pop out of nine holes, faster and faster. Tap every one before it hides. A golden mole is worth lots of points. A mole that gets away or a bomb you touch costs a life, and three lives is all you have. Hits in a row build a combo.", "pts", doneLabel = "Out of lives"),
 
     Path("path", "Star Path", "✨", Color(0xFFE9E2FF), "45 seconds · connect the stars in order",
         "A constellation appears. Tap its stars in order, 1, 2, 3 and on. Every star scores, a finished constellation scores more, and each new one has another star. A wrong star costs a few points.", "pts"),
@@ -238,8 +238,8 @@ enum class MiniGame(
         "Tap to make the heart flap and fly through the gaps. Gravity does the rest. Every gap you pass scores. Touch a column of light or the ground and it's over. You both fly the very same course.", "pts", group = GameGroup.Arcade, doneLabel = "Crashed"),
     Orbit("orbit", "Orbit", "🌙", Color(0xFFB9A7FF), "until three misses · tap in the light",
         "A moon circles a planet. Tap when it passes through the lit gate. Each hit moves the gate, makes it a little narrower and the moon a little faster, and sometimes it turns around. Dead centre is a perfect hit. Three misses and it's over.", "pts", group = GameGroup.Arcade, doneLabel = "Out of lives"),
-    Drift("drift", "Meteor Drift", "☄️", Color(0xFFFFC56E), "45 seconds · catch stars, dodge meteors",
-        "Slide your finger to move your light. Catch the falling stars and dodge the meteors. Stars add up, a meteor costs a lot. It gets busier as you go, and you both get the very same sky.", "pts", group = GameGroup.Arcade),
+    Drift("drift", "Meteor Drift", "☄️", Color(0xFFFFC56E), "3 lives · it gets very fast",
+        "Slide your finger to move your light. Catch the falling stars and dodge the meteors, as the sky gets faster and busier. Every meteor that hits you costs a life, and three lives is all you have. You both get the very same sky.", "pts", group = GameGroup.Arcade, doneLabel = "Out of lives"),
 
     // ---- brain teasers: both of you get the very same puzzle (the seed), so it is a fair fight
     Odd("odd", "Odd One Out", "👀", Color(0xFFEC4899), "45 seconds · spot the different one",
@@ -252,10 +252,10 @@ enum class MiniGame(
         "Four moons light up in a pattern. Watch carefully, then tap them in the same order. Each round adds one more. You have two lives: a mistake shows the pattern again, and the second mistake ends the game. Longer patterns score more.", "pts", brain = true, doneLabel = "Game over"),
     Stroop("stroop", "Colour Clash", "🎨", Color(0xFFF59E0B), "30 seconds · tap the colour, not the word",
         "A colour name appears, written in a colour that is often a different one. Tap the name of the colour you see, not the one the word says. Your brain will fight you. Quick right answers build a streak.", "pts", brain = true),
-    Word("word", "Word Duel", "🔤", Color(0xFF6A5CF0), "3 minutes · word after word",
-        "Guess five-letter words in six tries each, as many as you can in three minutes. Green is the right letter in the right place, yellow is in the word elsewhere. You both get the same words in the same order. Fewer guesses and faster solves score more.", "pts", brain = true, doneLabel = "Time!"),
-    Code("code", "Code Breaker", "🔐", Color(0xFF8B5CF6), "3 minutes · crack code after code",
-        "A secret code of 4 different colours (out of 5) is hiding. After each guess a lit dot shows a right colour in the right spot, a ring a right colour in the wrong spot. Crack as many codes as you can in three minutes, each in 8 guesses or fewer. Fewer guesses score more.", "pts", brain = true, doneLabel = "Time!"),
+    Word("word", "Word Duel", "🔤", Color(0xFF6A5CF0), "3 words",
+        "Guess three five-letter words, with six tries each. Green is the right letter in the right place, yellow is in the word elsewhere. You both get the same words in the same order. Fewer guesses and faster solves score more.", "pts", brain = true, doneLabel = "Three words done"),
+    Code("code", "Code Breaker", "🔐", Color(0xFF8B5CF6), "2 rounds · crack the colour code",
+        "Crack two secret codes of 4 different colours (out of 5), each in 8 guesses or fewer. After each guess a lit dot shows a right colour in the right spot, a ring a right colour in the wrong spot. Fewer guesses score more.", "pts", brain = true, doneLabel = "Both codes done"),
 
     // ---- added in 2.3.0
     Pulse("pulse", "Pulse", "🎯", Color(0xFF8FE0E8), "3 lives · tap on the beat",
@@ -265,8 +265,8 @@ enum class MiniGame(
     Twins("twins", "Twin Stars", "⭐", Color(0xFFFFC56E), "45 seconds · find the matching pair",
         "A field of shapes, every one different except two. Find the twins and tap both. Each field is bigger than the last and scores more. A wrong pair costs a little.", "pts", brain = true),
 
-    Blackjack("bj", "Blackjack", "🃏", Color(0xFF16A34A), "3 minutes · grow your chips",
-        "Start with 500 chips and play as many hands as you like against the dealer in three minutes, until the time is up or the chips run out. Get closer to 21 than the dealer without going over. Hit, stand or double down. Blackjack pays 3 to 2, the dealer stands on 17. You both play from the same shuffled shoe, and the one who ends with more chips wins. If your partner already played, you can see their total as the number to beat.", "chips", group = GameGroup.Cards, doneLabel = "Time!"),
+    Blackjack("bj", "Blackjack", "🃏", Color(0xFF16A34A), "10 hands · grow your chips",
+        "Start with 500 chips and play ten hands against the dealer, or until the chips run out. Get closer to 21 than the dealer without going over. Hit, stand or double down. Blackjack pays 3 to 2, the dealer stands on 17. You both play from the same shuffled shoe, and the one who ends with more chips wins. If your partner already played, you can see their total as the number to beat.", "chips", group = GameGroup.Cards, doneLabel = "Ten hands done"),
 
     // retired (too fiddly): only kept so matches that were already started can be finished
     Lights("lights", "Lights Out", "💡", Color(0xFFF5B301), "90 seconds · switch every light off",
