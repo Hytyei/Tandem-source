@@ -26,8 +26,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // CI passes -PversionCode=<run number> -PversionName=<tag without v>.
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 25
-        versionName = (project.findProperty("versionName") as String?) ?: "2.5.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 26
+        versionName = (project.findProperty("versionName") as String?) ?: "2.6.0"
 
         val api = (project.findProperty("TANDEM_API_URL") as String).trimEnd('/')
         buildConfigField("String", "API_URL", "\"$api\"")
@@ -71,6 +71,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

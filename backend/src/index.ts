@@ -1505,6 +1505,9 @@ const GAMES: Record<string, { max: number }> = {
   pulse: { max: 50000 },  // Pulse: tap as each ring meets the circle, 3 lives (2.3.0)
   firefly: { max: 50000 }, // Firefly Count: how many lit up, 45 s (2.3.0)
   twins: { max: 50000 },   // Twin Stars: find the two that match, 45 s (2.3.0)
+  gates: { max: 50000 },   // Two Gates: send each light through its gate, 3 lives (2.6.0)
+  grid: { max: 50000 },    // Glow Grid: remember the lit squares, 3 lives (2.6.0)
+  candle: { max: 50000 },  // Candle Keeper: tend six candles, 3 lives (2.6.0)
 };
 
 /** Optional "how it was played" numbers that come with a score (fastest / average reaction in ms, hits, misses). Never trusted for anything but stats. */

@@ -247,6 +247,8 @@ private fun Shell(vm: AppViewModel) {
             BackHandler { showPets = false }
             app.tandem.ui.pets.PetsScreen(vm, onBack = { showPets = false })
         }
+        // the Yalda surprise, over every page; it draws only and takes no touches
+        if (app.tandem.ui.components.rememberYaldaSeason()) app.tandem.ui.components.YaldaOverlay(Modifier.fillMaxSize())
     }
 
     // Patch notes: once after the app has been updated to a new version.

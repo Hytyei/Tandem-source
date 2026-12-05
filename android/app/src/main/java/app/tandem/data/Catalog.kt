@@ -265,6 +265,14 @@ enum class MiniGame(
     Twins("twins", "Twin Stars", "⭐", Color(0xFFFFC56E), "45 seconds · find the matching pair",
         "A field of shapes, every one different except two. Find the twins and tap both. Each field is bigger than the last and scores more. A wrong pair costs a little.", "pts", brain = true),
 
+    // ---- added in 2.6.0
+    Gates("gates", "Two Gates", "🚪", Color(0xFF8DE3C0), "3 lives · match the gate",
+        "A light arrives between two gates. Tap the side whose gate shows the same light. The gates swap their lights every so often, with a moment to look. Quicker answers and streaks score more, and the lights come faster. Three lives.", "pts", group = GameGroup.Reflex, doneLabel = "Out of lives"),
+    Grid("grid", "Glow Grid", "🔲", Color(0xFFB9A7FF), "3 lives · remember the lights",
+        "Some squares light up for a moment. When they go dark, tap all of them, in any order, before time runs out. Each round adds more. A wrong square or running out of time costs a life. Three lives.", "pts", brain = true, doneLabel = "Out of lives"),
+    Candle("candle", "Candle Keeper", "🕯️", Color(0xFFFFC56E), "3 lives · keep them burning",
+        "Six candles burn down at their own pace. Tap one that is getting low to renew it: the lower you let it burn, the more it scores. A candle that goes out costs a life. They burn faster and faster. Three lives.", "pts", group = GameGroup.Arcade, doneLabel = "Out of lives"),
+
     Blackjack("bj", "Blackjack", "🃏", Color(0xFF16A34A), "10 hands · grow your chips",
         "Start with 500 chips and play ten hands against the dealer, or until the chips run out. Get closer to 21 than the dealer without going over. Hit, stand or double down. Blackjack pays 3 to 2, the dealer stands on 17. You both play from the same shuffled shoe, and the one who ends with more chips wins. If your partner already played, you can see their total as the number to beat.", "chips", group = GameGroup.Cards, doneLabel = "Ten hands done"),
 

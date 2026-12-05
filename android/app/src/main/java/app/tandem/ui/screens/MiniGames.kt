@@ -154,6 +154,9 @@ fun RoundRunnerDialog(
                         MiniGame.Pulse -> PulseGame(seed, finish)
                         MiniGame.Firefly -> FireflyGame(seed, finish)
                         MiniGame.Twins -> TwinsGame(seed, finish)
+                        MiniGame.Gates -> TwoGatesGame(seed, finish)
+                        MiniGame.Grid -> GlowGridGame(seed, finish)
+                        MiniGame.Candle -> CandleKeeperGame(seed, finish)
                     }
                     }
                     }

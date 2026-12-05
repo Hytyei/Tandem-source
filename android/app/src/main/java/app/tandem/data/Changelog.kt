@@ -5,6 +5,16 @@ class ReleaseNotes(val version: String, val title: String, val date: String, val
 
 val CHANGELOG: List<ReleaseNotes> = listOf(
     ReleaseNotes(
+        version = "2.6.0", title = "v2.6.0 · Three new games", date = "2026-12-05",
+        items = listOf(
+            "Two Gates: a light arrives between two gates. Tap the side that shows the same one, as the gates keep changing and the lights speed up.",
+            "Glow Grid: remember which squares lit up, then tap them all. A few more every round.",
+            "Candle Keeper: six candles burning down. Renew each one before it goes out, the later the better.",
+            "All three are three lives, and you both get the very same round.",
+            "Both of you should update, so the new games show up on both phones.",
+        ),
+    ),
+    ReleaseNotes(
         version = "2.5.0", title = "v2.5.0 · Shorter duels, faster arcades", date = "2026-12-03",
         items = listOf(
             "Fixed Word Duel: every word after the first was still being checked against the first one, which could even take points away.",

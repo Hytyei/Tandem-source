@@ -451,6 +451,12 @@ r = await call("POST", "/games/matches", H, { game: "chess", rounds: 3 });
 ok("unknown game rejected", r.status === 400, r);
 r = await call("POST", "/games/matches", H, { game: "heart", rounds: 2 });
 ok("bad round count rejected", r.status === 400, r);
+for (const game of ["gates", "grid", "candle"]) {
+  r = await call("POST", "/games/matches", H, { game, rounds: 1 });
+  const id = r.body.id;
+  ok(`2.6.0 game ${game} can be played`, r.status === 201 && (await call("PUT", `/games/matches/${id}/score`, H, { round: 1, score: 120 })).status === 200, r);
+  await call("DELETE", `/games/matches/${id}`, H);
+}
 r = await call("POST", "/games/matches", H, { game: "heart", rounds: 3 });
 ok("create match", r.status === 201 && r.body.status === "active" && r.body.rounds === 3 && r.body.createdBy === noraId && Number.isInteger(r.body.seed), r); const m1 = r.body.id;
 r = await call("PUT", `/games/matches/${m1}/score`, I, { round: 1, score: 10 });

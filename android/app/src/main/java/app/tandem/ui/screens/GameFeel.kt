@@ -69,6 +69,9 @@ internal val MiniGame.light: Color get() = when (this) {
     MiniGame.Pulse -> Color(0xFF8FE0E8)
     MiniGame.Firefly -> Color(0xFFE8FF8A)
     MiniGame.Twins -> Color(0xFFFFC56E)
+    MiniGame.Gates -> Color(0xFF8DE3C0)
+    MiniGame.Grid -> Color(0xFFB9A7FF)
+    MiniGame.Candle -> Color(0xFFFFC56E)
 }
 
 /** Runs [content] with the app's accent swapped for the game's light. Surfaces and text stay the app's own. */
@@ -240,6 +243,15 @@ private fun DrawScope.glyph(game: MiniGame, c: Offset, g: Float, a: Color, ink: 
             glow(c + o * g, g * .22f, a, if (k % 2 == 0) .55f else .25f); drawCircle(if (k % 2 == 0) a else soft, g * .06f, c + o * g)
         }
         MiniGame.Twins -> { drawPath(sparklePath(c + Offset(-g * .22f, -g * .12f), g * .2f), a); drawPath(sparklePath(c + Offset(g * .22f, g * .14f), g * .2f), a); drawCircle(soft, g * .07f, c + Offset(g * .2f, -g * .26f)); drawCircle(soft, g * .07f, c + Offset(-g * .24f, g * .26f)) }
+        MiniGame.Gates -> {
+            for (side in listOf(-1f, 1f)) drawRoundRect(if (side < 0) a else soft.copy(alpha = .4f), c + Offset(side * g * .28f - g * .13f, -g * .02f), Size(g * .26f, g * .42f), CornerRadius(g * .08f))
+            drawCircle(a, g * .13f, c + Offset(0f, -g * .26f))
+        }
+        MiniGame.Grid -> for (i in 0..2) for (j in 0..2) drawRoundRect(if ((i + j * 2) % 3 == 0) a else soft.copy(alpha = .35f), c + Offset((j - 1.5f) * g * .29f + g * .015f, (i - 1.5f) * g * .29f + g * .015f), Size(g * .26f, g * .26f), CornerRadius(g * .06f))
+        MiniGame.Candle -> listOf(-.28f to .34f, 0f to .52f, .28f to .24f).forEach { (x, hh) ->
+            drawRoundRect(soft, c + Offset(g * x - g * .07f, g * .4f - g * hh), Size(g * .14f, g * hh), CornerRadius(g * .04f))
+            glow(c + Offset(g * x, g * .3f - g * hh), g * .2f, a, .6f); drawCircle(a, g * .065f, c + Offset(g * x, g * .31f - g * hh))
+        }
         MiniGame.Slide -> for (k in 0..2) drawRoundRect(if (k == 0) a else soft.copy(alpha = .4f), c + Offset((k - 1.5f) * g * .32f + g * .02f, -g * .14f), Size(g * .28f, g * .28f), CornerRadius(g * .06f))
     }
 }

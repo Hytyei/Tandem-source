@@ -84,7 +84,9 @@ fun HomeScreen(vm: AppViewModel, openCalendar: () -> Unit, openStats: () -> Unit
             val days = daysTogether(data.couple.anniversary)
             val st = data.stats ?: Stats()
             val first = me.displayName.substringBefore(' ')
-            val occasion = remember { Occasions.today() }
+            val yalda = app.tandem.ui.components.rememberYaldaSeason()
+            // the Yalda surprise brings its own weather and greeting, so the ordinary Yalda day steps aside
+            val occasion = remember(yalda) { Occasions.today()?.takeUnless { yalda && it.key == "yalda" } }
 
             // ---------- Our sky: full-bleed, no box. Days together drawn as a constellation behind the greeting. Tap for Stats.
             Box(Modifier.fillMaxWidth()) {
@@ -122,6 +124,10 @@ fun HomeScreen(vm: AppViewModel, openCalendar: () -> Unit, openStats: () -> Unit
 
             vm.update?.let { u -> UpdateBanner(u.version, vm.updateProgress, onInstall = { vm.installUpdate() }) }
             occasion?.let { OccasionGreeting(it, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth().staggerIn(0)) }
+            if (yalda) app.tandem.ui.components.YaldaTable(
+                "$first${partner?.displayName?.substringBefore(' ')?.let { " & $it" } ?: ""}",
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth().staggerIn(0),
+            )
 
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().staggerIn(0), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MiniStat(Modifier.weight(1f), Icons.Filled.EmojiEmotions, st.moods.toLong(), "moods", c.accent)
