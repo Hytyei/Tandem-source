@@ -15,8 +15,8 @@ export class PerfLog {
 
 export type FxKind = "good" | "bad" | "gold";
 export type Fx = { burst(text?: string, kind?: FxKind, x?: number, y?: number): void; shake(): void };
-export type Env = { perf: PerfLog; fx: Fx; beat: number | null; rival: string | null };
-export const GameEnv = createContext<Env>({ perf: new PerfLog(), fx: { burst() {}, shake() {} }, beat: null, rival: null });
+export type Env = { perf: PerfLog; fx: Fx; beat: number | null; rival: string | null; tint: string };
+export const GameEnv = createContext<Env>({ perf: new PerfLog(), fx: { burst() {}, shake() {} }, beat: null, rival: null, tint: "#f6f2ff" });
 export const useGame = () => useContext(GameEnv);
 
 /** Calls [cb] every animation frame with the milliseconds since the last one (never more than 100: a hidden tab pauses the game). */
@@ -90,14 +90,14 @@ export function AnswerGrid({ options, flash, onPick }: { options: string[]; flas
 export function Question({ k, children }: { k: unknown; children: ComponentChildren }) { return <div class="question" key={String(k)}>{children}</div>; }
 
 /** A canvas that fits its box at the device pixel ratio (capped at 2) and reports pointer taps in CSS pixels. */
-export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number, t: number) => void, running = true, onDown?: (x: number, y: number, w: number, h: number) => void, onMove?: (x: number, y: number, w: number, h: number) => void) {
+export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number, t: number, dt: number) => void, running = true, onDown?: (x: number, y: number, w: number, h: number) => void, onMove?: (x: number, y: number, w: number, h: number) => void) {
   const ref = useRef<HTMLCanvasElement>(null); const d = useRef(draw); d.current = draw; const od = useRef(onDown); od.current = onDown; const om = useRef(onMove); om.current = onMove;
-  useFrame((_, t) => {
+  useFrame((dtMs, t) => {
     const c = ref.current; if (!c) return;
     const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext("2d")!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    d.current(g, w, h, t);
+    d.current(g, w, h, t, Math.min(dtMs / 1000, 0.05));
   }, running);
   const pos = (e: PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height] as const; };
   const props = {
@@ -115,12 +115,13 @@ export const glow = (g: CanvasRenderingContext2D, x: number, y: number, r: numbe
 export const rgba = (hex: number, a: number) => `rgba(${(hex >> 16) & 255},${(hex >> 8) & 255},${hex & 255},${a})`;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const heartPath = (g: CanvasRenderingContext2D, cx: number, cy: number, s: number) => {
-  g.beginPath(); g.moveTo(cx, cy + s * 0.9);
-  g.bezierCurveTo(cx - s * 1.5, cy - s * 0.1, cx - s * 0.9, cy - s * 1.1, cx, cy - s * 0.35);
-  g.bezierCurveTo(cx + s * 0.9, cy - s * 1.1, cx + s * 1.5, cy - s * 0.1, cx, cy + s * 0.9); g.closePath();
+  g.beginPath(); g.moveTo(cx, cy + s * 0.7);
+  g.bezierCurveTo(cx - s * 1.25, cy - s * 0.05, cx - s * 0.6, cy - s * 1.05, cx, cy - s * 0.42);
+  g.bezierCurveTo(cx + s * 0.6, cy - s * 1.05, cx + s * 1.25, cy - s * 0.05, cx, cy + s * 0.7); g.closePath();
 };
-export const sparklePath = (g: CanvasRenderingContext2D, cx: number, cy: number, s: number) => {
-  g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? s * 0.28 : s; g[i ? "lineTo" : "moveTo"](cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath();
+export const sparklePath = (g: CanvasRenderingContext2D, cx: number, cy: number, r: number) => {
+  g.beginPath(); g.moveTo(cx, cy - r); g.quadraticCurveTo(cx, cy, cx + r, cy); g.quadraticCurveTo(cx, cy, cx, cy + r);
+  g.quadraticCurveTo(cx, cy, cx - r, cy); g.quadraticCurveTo(cx, cy, cx, cy - r); g.closePath();
 };
 
 // ---- colour helpers and the lit sphere every game shares (a port of GameFeel.kt orb/glow)
@@ -155,4 +156,12 @@ export function Orb({ color, lit = 1, alpha = 1, r = 0.36, ring, style, class: c
     draw(); const ro = new ResizeObserver(draw); ro.observe(c); return () => ro.disconnect();
   }, [color, lit, alpha, r, ring]);
   return <canvas ref={ref} class={cls} style={`width:100%;height:100%;display:block;pointer-events:none;${style ?? ""}`} />;
+}
+
+export function softHeartAt(g: CanvasRenderingContext2D, x: number, y: number, s: number, color = "#ff8fa3", alpha = 1, dim = 0) {
+  glowAt(g, x, y, s * 1.9, color, 0.42 * alpha * (1 - dim));
+  const base = mix(color, "#6e6290", dim);
+  const gr = g.createRadialGradient(x - s * 0.25, y - s * 0.35, 0, x - s * 0.25, y - s * 0.35, s * 1.15);
+  gr.addColorStop(0, col(mix(base, "#ffffff", 0.8), alpha)); gr.addColorStop(0.5, col(mix(base, "#ffffff", 0.25), alpha)); gr.addColorStop(1, col(mix(base, "#b0305a", 0.45), alpha));
+  heartPath(g, x, y, s * 0.62); g.fillStyle = gr; g.fill();
 }

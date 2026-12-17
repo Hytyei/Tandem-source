@@ -175,3 +175,15 @@ body.playing .tabs { display: none; }
 .oddgrid { display: grid; gap: 8px; padding: 0 24px; width: min(100vw, 420px); } .oddcell { aspect-ratio: 1; touch-action: none; }
 .tgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 8px 20px; width: 100%; }
 .moons { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 0 36px; width: min(100vw, 420px); } .moon { aspect-ratio: 1; touch-action: none; }
+.wgrid { display: flex; flex-direction: column; gap: 6px; } .wrow { display: flex; gap: 6px; } .wrow.shake { animation: shake .3s; }
+.wtile { width: clamp(30px, 14vw, 56px); aspect-ratio: 1; border-radius: 10px; background: var(--card); border: 1px solid rgba(255,255,255,.1); display: grid; place-items: center; font-family: var(--serif); font-size: 26px; color: #fff; perspective: 400px; }
+.wtile.typing { border-color: rgba(246,242,255,.8); } .wtile.turned { background: var(--bg); border-color: transparent; animation: flipin .34s var(--ease) both; animation-delay: var(--d); }
+@keyframes flipin { from { transform: rotateX(90deg); background: var(--card); } to { transform: none; } }
+.kbd { padding: 0 6px calc(10px + var(--sab)); display: flex; flex-direction: column; gap: 6px; } .krow { display: flex; gap: 4px; justify-content: center; }
+.kc { flex: 1; height: 46px; border-radius: 9px; background: var(--card); border: 1px solid rgba(255,255,255,.06); font-weight: 500; font-size: 16px; touch-action: none; } .kc.wide { flex: 1.5; font-size: 12px; } .kc.enter { background: rgba(246,242,255,.3); }
+.kc.g { background: #52be92; } .kc.y { background: #ddae52; } .kc.x { background: rgba(46,41,96,.6); color: var(--ter); }
+.bjrow { display: flex; gap: 8px; justify-content: center; height: 92px; align-items: center; }
+.bjcard { width: 58px; height: 84px; border-radius: 10px; background: linear-gradient(#fffbf4, #efe7f6); border: 1px solid rgba(255,255,255,.6); position: relative; animation: dealin .32s var(--ease); }
+.bjcard b { position: absolute; left: 6px; top: 3px; font-size: 17px; } .bjcard i { position: absolute; left: 0; right: 0; top: 34px; text-align: center; font-style: normal; font-size: 26px; }
+.bjcard.hid { background: linear-gradient(#3b2c8e, #1e165a); border-color: rgba(255,213,138,.5); } .bjcard.hid svg { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 8px #ffd58a66); }
+@keyframes dealin { from { opacity: 0; transform: translateY(-28px) rotate(-6deg); } }

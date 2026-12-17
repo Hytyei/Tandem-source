@@ -31,7 +31,7 @@ export function RoundRunner({ game, seed, round, rounds, partnerName, beat, send
     },
     shake: shakeIt,
   }), []);
-  const env = useMemo(() => ({ perf: perf.current, fx, beat, rival: partnerName }), [beat, partnerName]);
+  const env = useMemo(() => ({ perf: perf.current, fx, beat, rival: partnerName, tint: game.tint }), [beat, partnerName]);
   const finish = (s: number) => { setScore(s); setPhase("done"); };
   useEffect(() => { document.body.classList.add("playing"); return () => document.body.classList.remove("playing"); }, []);
   const won = beat != null && score > beat;
